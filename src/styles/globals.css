@@ -7994,7 +7994,8 @@ body.nav-locked { overflow: hidden; }
 .shop-scope .thumbnails img {
   width: 100%;
   aspect-ratio: 1;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
 }
 .shop-scope .thumbnails button.on {
   box-shadow: 0 0 0 2px var(--orange);
@@ -8002,7 +8003,8 @@ body.nav-locked { overflow: hidden; }
 .shop-scope .main-product-image {
   width: 100%;
   aspect-ratio: 4/5;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
   background: var(--mocha);
 }
 .shop-scope .product-summary {

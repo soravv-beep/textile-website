@@ -81,7 +81,7 @@ export function ShopProvider({ children }) {
     });
     return ids;
   }, [wishlistItems]);
-  const [compare, setCompare] = useState([]);
+  const [compare, setCompare] = useState(() => validIds(readStorage("wh-compare", []), MAX_COMPARE));
   const [recent, setRecent] = useState(() => validIds(readStorage("wh-recent", []), 8));
   const [toast, setToast] = useState("");
 
@@ -90,6 +90,9 @@ export function ShopProvider({ children }) {
     const timer = setTimeout(() => setToast(""), 2800);
     return () => clearTimeout(timer);
   }, [toast]);
+
+  // The compare bar survives a reload.
+  useEffect(() => writeStorage("wh-compare", compare), [compare]);
 
   // One-time lift of the old `wh-wishlist` id list (written by this provider
   // before the wishlist was unified) into WishlistContext.
