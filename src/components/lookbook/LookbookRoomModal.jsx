@@ -10,33 +10,36 @@ import { shareLinks as shareLinksUtil } from "../../utils/shareLinks.js";
 /**
  * LookbookRoomModal - Premium interactive room detail modal
  * Displays a lifestyle room image with interactive hotspots and product information panel
+ * Each hotspot maps to exactly one product - clicking shows only that product
  */
 export default function LookbookRoomModal({
   look,
   isOpen,
-  onClose
+  onClose,
+  initialHotspot = null
 }) {
-  const [selectedHotspot, setSelectedHotspot] = useState(null);
+  const [selectedHotspot, setSelectedHotspot] = useState(initialHotspot);
   const [copyFeedback, setCopyFeedback] = useState(null);
   const modalCardRef = useRef(null);
   const previousActiveRef = useRef(null);
 
-  // Get products for this look's hotspots
-  const lookProducts = useMemo(() => {
-    if (!look) return [];
-    const productMap = new Map(products.map((p) => [p.id, p]));
-    return look.hotspots
-      .map((h) => ({
-        ...h,
-        product: productMap.get(h.productId)
-      }))
-      .filter((h) => Boolean(h.product));
+  // Get product for the selected hotspot only
+  const selectedProduct = useMemo(() => {
+    if (!look || !selectedHotspot) return null;
+    const product = products.find((p) => p.id === selectedHotspot.productId);
+    return product || null;
+  }, [look, selectedHotspot]);
+
+  // Get the first hotspot's product as default when modal opens
+  const defaultProduct = useMemo(() => {
+    if (!look || !look.hotspots.length) return null;
+    const firstHotspot = look.hotspots[0];
+    return products.find((p) => p.id === firstHotspot.productId) || null;
   }, [look]);
 
-  // Currently selected product (from hotspot or first product)
-  const selectedProduct = selectedHotspot
-    ? lookProducts.find((p) => p.productId === selectedHotspot.productId)?.product
-    : lookProducts[0]?.product;
+  // Product to display (selected hotspot's product or first hotspot's product)
+  const displayProduct = selectedProduct || defaultProduct;
+  const displayHotspot = selectedHotspot || (look?.hotspots[0] || null);
 
   // Handle share link copy
   const handleCopyLink = async () => {
@@ -92,10 +95,10 @@ export default function LookbookRoomModal({
     };
   }, [isOpen, onClose]);
 
-  // Reset selected hotspot when look changes
+  // Reset selected hotspot when look changes, use initialHotspot if provided
   useEffect(() => {
-    setSelectedHotspot(null);
-  }, [look?.id]);
+    setSelectedHotspot(initialHotspot);
+  }, [look?.id, initialHotspot]);
 
   if (!isOpen || !look) return null;
 
@@ -138,7 +141,7 @@ export default function LookbookRoomModal({
               {/* Hotspot pins on room image */}
               {look.hotspots.map((spot, sIdx) => {
                 const product = products.find((p) => p.id === spot.productId);
-                const isSelected = selectedHotspot?.productId === spot.productId;
+                const isSelected = displayHotspot?.productId === spot.productId;
                 const swatchColor = product ? colorSwatches[product.color || "Natural"]?.css || "var(--color-primary)" : "var(--color-primary)";
                 
                 return (
@@ -176,9 +179,9 @@ export default function LookbookRoomModal({
             </div>
 
             {/* Featured Product Card - White, rounded, with shadow */}
-            {selectedProduct && (
+            {displayProduct && displayHotspot && (
               <Link
-                to={productPath(selectedProduct.slug)}
+                to={productPath(displayProduct.slug)}
                 className="lookbook-room-modal__featured-card"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -186,17 +189,17 @@ export default function LookbookRoomModal({
                 }}
               >
                 <img
-                  src={selectedProduct.image}
-                  alt={selectedProduct.name}
+                  src={displayProduct.image}
+                  alt={displayProduct.name}
                   className="lookbook-room-modal__featured-thumb"
                   onError={(e) => { e.currentTarget.src = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMSIgaGVpZ2h0PSIxIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxyZWN0IHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9InRyYW5zcGFyZW50Ii8+PC9zdmc+'; }}
                 />
                 <div className="lookbook-room-modal__featured-info">
                   <span className="lookbook-room-modal__featured-label">
-                    {selectedHotspot?.label || "Featured"}
+                    {displayHotspot.label || "Featured"}
                   </span>
-                  <h3 className="lookbook-room-modal__featured-name">{selectedProduct.name}</h3>
-                  <p className="lookbook-room-modal__featured-price">{formatINR(selectedProduct.price)}</p>
+                  <h3 className="lookbook-room-modal__featured-name">{displayProduct.name}</h3>
+                  <p className="lookbook-room-modal__featured-price">{formatINR(displayProduct.price)}</p>
                 </div>
                 <span className="lookbook-room-modal__featured-arrow" aria-hidden="true">
                   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2">
@@ -205,32 +208,6 @@ export default function LookbookRoomModal({
                 </span>
               </Link>
             )}
-
-            {/* In This Room - Associated Products */}
-            <div className="lookbook-room-modal__pieces" role="group" aria-label="Products shown in this room">
-              <h3 className="lookbook-room-modal__pieces-title">In this room</h3>
-              {lookProducts.map(({ product, label }) => (
-                <button
-                  key={product.id}
-                  type="button"
-                  className={`lookbook-room-modal__piece ${selectedHotspot?.productId === product.id ? "is-active" : ""}`}
-                  onClick={() => setSelectedHotspot({ productId: product.id, label })}
-                  aria-pressed={selectedHotspot?.productId === product.id}
-                  aria-label={`Select ${product.name}`}
-                >
-                  {/* Small circular color indicator */}
-                  <span
-                    className="lookbook-room-modal__piece-swatch"
-                    style={{ background: colorSwatches[product.color]?.css || "var(--color-primary)" }}
-                    aria-hidden="true"
-                  />
-                  <span className="lookbook-room-modal__piece-info">
-                    <strong>{product.name}</strong>
-                    <small>{product.color || "Natural"} · {formatINR(product.price)}</small>
-                  </span>
-                </button>
-              ))}
-            </div>
 
             {/* Share Section */}
             <div className="lookbook-room-modal__share">

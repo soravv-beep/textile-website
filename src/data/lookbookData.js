@@ -24,21 +24,15 @@ export const LOOKBOOK_ITEMS = [
     title: "Sunlit Terracotta Living Studio",
     room: "Living Room",
     style: "Boho Warmth",
-    image: productPhotos["1"], // Jaipur Handwoven Cotton Rug
+    image: productPhotos["1"], // Jaipur Handwoven Cotton Rug - room image
     aspectRatio: "4/5",
     narrative: "Layering natural wool fibers with warm terracotta clay accents. The extra-weft geometric rug grounds the raw teak coffee table.",
     hotspots: [
       {
-        x: 42,
-        y: 74,
+        x: 50,
+        y: 55,
         productId: 1,
         label: "Jaipur Handwoven Cotton Rug"
-      },
-      {
-        x: 68,
-        y: 48,
-        productId: 21,
-        label: "Coral Chenille Floor Cushion"
       }
     ]
   },
@@ -52,16 +46,10 @@ export const LOOKBOOK_ITEMS = [
     narrative: "Tonal serenity styled with undyed organic cotton and textured wool blends for slow morning rituals.",
     hotspots: [
       {
-        x: 52,
-        y: 65,
+        x: 50,
+        y: 55,
         productId: 9,
         label: "Himalayan Wool Throw"
-      },
-      {
-        x: 32,
-        y: 40,
-        productId: 3,
-        label: "Kutch Handwoven Throw"
       }
     ]
   },
@@ -75,16 +63,10 @@ export const LOOKBOOK_ITEMS = [
     narrative: "High-absorbency organic ring-spun cotton brings soft tactility and cool turquoise calm to stone tiles.",
     hotspots: [
       {
-        x: 48,
-        y: 68,
+        x: 50,
+        y: 55,
         productId: 4,
         label: "Dhurrie Bath Mat"
-      },
-      {
-        x: 75,
-        y: 35,
-        productId: 27,
-        label: "Tan Premium Cotton Spa Mat"
       }
     ]
   },
@@ -99,15 +81,9 @@ export const LOOKBOOK_ITEMS = [
     hotspots: [
       {
         x: 50,
-        y: 80,
+        y: 55,
         productId: 16,
         label: "Charcoal Wool Area Rug"
-      },
-      {
-        x: 65,
-        y: 52,
-        productId: 9,
-        label: "Himalayan Wool Throw"
       }
     ]
   },
@@ -121,8 +97,8 @@ export const LOOKBOOK_ITEMS = [
     narrative: "Pure combed cotton table linen naturally dyed with botanical sage extracts. Finished with subtle hemstitch details.",
     hotspots: [
       {
-        x: 45,
-        y: 60,
+        x: 50,
+        y: 55,
         productId: 5,
         label: "Sanganeri Table Runner"
       }
@@ -138,16 +114,10 @@ export const LOOKBOOK_ITEMS = [
     narrative: "Playful juxtaposition of coral hues with neutral limestone plaster. Designed for afternoon reading and tea.",
     hotspots: [
       {
-        x: 40,
+        x: 50,
         y: 55,
         productId: 21,
         label: "Coral Chenille Floor Cushion"
-      },
-      {
-        x: 70,
-        y: 62,
-        productId: 9,
-        label: "Himalayan Wool Throw"
       }
     ]
   },
@@ -161,16 +131,10 @@ export const LOOKBOOK_ITEMS = [
     narrative: "Breathable open-weave cottons that withstand shaded outdoor breezes while providing plush barefoot comfort.",
     hotspots: [
       {
-        x: 55,
-        y: 70,
+        x: 50,
+        y: 55,
         productId: 3,
         label: "Kutch Handwoven Throw"
-      },
-      {
-        x: 35,
-        y: 45,
-        productId: 21,
-        label: "Coral Chenille Floor Cushion"
       }
     ]
   },
@@ -179,21 +143,15 @@ export const LOOKBOOK_ITEMS = [
     title: "Monsoon Breakfast Solarium",
     room: "Dining & Nook",
     style: "Heritage Classic",
-    image: productPhotos["5"], // Sanganeri Table Runner
+    image: productPhotos["18"], // Tan Jute Runner Rug - dining appropriate
     aspectRatio: "3/4",
     narrative: "Rich earthy textures harmonised with lush indoor greenery and warm morning sunlight filtering through linen.",
     hotspots: [
       {
-        x: 48,
-        y: 66,
-        productId: 5,
-        label: "Sanganeri Table Runner"
-      },
-      {
-        x: 72,
-        y: 45,
-        productId: 1,
-        label: "Jaipur Handwoven Cotton Rug"
+        x: 50,
+        y: 55,
+        productId: 18,
+        label: "Tan Jute Runner Rug"
       }
     ]
   },
@@ -208,15 +166,9 @@ export const LOOKBOOK_ITEMS = [
     hotspots: [
       {
         x: 50,
-        y: 72,
+        y: 55,
         productId: 27,
         label: "Tan Premium Cotton Spa Mat"
-      },
-      {
-        x: 25,
-        y: 40,
-        productId: 4,
-        label: "Dhurrie Bath Mat"
       }
     ]
   },
@@ -225,21 +177,15 @@ export const LOOKBOOK_ITEMS = [
     title: "Artisan Loom Living Pavilion",
     room: "Living Room",
     style: "Festive Luxe",
-    image: productPhotos["1"], // Jaipur Handwoven Cotton Rug
+    image: productPhotos["7"], // Boho Jute Area Rug - has room image
     aspectRatio: "4/5",
     narrative: "Curated with our signature DMC Burnt Orange and Turquoise accents, creating celebratory warmth without visual clutter.",
     hotspots: [
       {
-        x: 58,
-        y: 75,
-        productId: 1,
-        label: "Jaipur Handwoven Cotton Rug"
-      },
-      {
-        x: 30,
-        y: 48,
-        productId: 4,
-        label: "Dhurrie Bath Mat"
+        x: 50,
+        y: 55,
+        productId: 7,
+        label: "Boho Jute Area Rug"
       }
     ]
   },
@@ -248,15 +194,15 @@ export const LOOKBOOK_ITEMS = [
     title: "Japandi Meditation Alcove",
     room: "Bedroom",
     style: "Earthy Minimal",
-    image: productPhotos["9"], // Himalayan Wool Throw
+    image: productPhotos["23"], // Natural Linen Throw
     aspectRatio: "3/4",
     narrative: "Low tatami-inspired floor seating draped with tactile mocha throws and organic washed cotton bolsters.",
     hotspots: [
       {
-        x: 46,
-        y: 65,
-        productId: 9,
-        label: "Himalayan Wool Throw"
+        x: 50,
+        y: 55,
+        productId: 23,
+        label: "Natural Linen Throw"
       }
     ]
   },
@@ -265,21 +211,15 @@ export const LOOKBOOK_ITEMS = [
     title: "Courtyard Sunset Verandah",
     room: "Balcony & Verandah",
     style: "Heritage Classic",
-    image: productPhotos["16"], // Charcoal Wool Area Rug
+    image: productPhotos["17"], // Turquoise Cotton Dhurrie Rug
     aspectRatio: "16/9",
     narrative: "Open sky and heritage stone arches brought together with traditional punja dhurries woven to withstand decades.",
     hotspots: [
       {
-        x: 40,
-        y: 70,
-        productId: 16,
-        label: "Charcoal Wool Area Rug"
-      },
-      {
-        x: 65,
-        y: 50,
-        productId: 21,
-        label: "Coral Chenille Floor Cushion"
+        x: 50,
+        y: 55,
+        productId: 17,
+        label: "Turquoise Cotton Dhurrie Rug"
       }
     ]
   }
