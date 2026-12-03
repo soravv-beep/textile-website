@@ -1,0 +1,478 @@
+/* ============================================================
+   MOBILE (UP TO 767px) — Dev 1 pass: shell + Home
+   Imported after globals.css in src/main.jsx so these rules win the
+   cascade for phone widths only. Desktop (768px and up) is untouched.
+   ------------------------------------------------------------
+   Audit at 360 / 390 / 430 / 768 px found:
+   1. Announcement bar + two-stage glass bar took 103–143px of a 667px screen,
+      and the header icons were 16px glyphs inside 21px hit boxes.
+   2. .app-main kept its 20px side margins, so full-bleed bands never reached
+      the edge and the hero photo read as a boxed image.
+   3. The hero put its signature and buttons on the right, out of the thumb
+      zone, with 11px labels and a 49px pill that wrapped unevenly at 360px.
+   4. Category tiles were 240px tall at every width (landscape crops), and the
+      bestseller grid stacked four full-width cards into a long scroll.
+   5. Journal teaser and Instagram grid stacked vertically, pushing the bulk
+      CTA ~9 screens down.
+   6. The trust strip stayed a 4-across grid at 360px: labels wrapped to three
+      lines and icons shrank.
+   7. Footer links were always open (five stacked lists), social links were
+      36px circles, and there was no way back to the top.
+   8. No persistent navigation: past the header, Shop / Bag / Account were only
+      reachable by scrolling back up.
+   ============================================================ */
+
+/* Tab bar is phone-only; the component is mounted on every route. */
+.mtab { display: none; }
+
+@media (max-width: 767px) {
+  :root { --nav-offset: 56px; }
+  .app-shell.has-hero { --hero-nav: 56px; }
+
+  /* The 20px shell margins made every full-bleed band look boxed. */
+  .app-main { margin-left: 12px; margin-right: 12px; }
+  .app-main--tabbed { padding-bottom: calc(56px + env(safe-area-inset-bottom) + 16px); }
+
+  /* ---------- Navbar: one 56px bar ---------- */
+  .announcement-bar { display: none; }
+
+  header.nav {
+    background: var(--color-chrome);
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--color-tag) 18%, transparent);
+  }
+
+  /* The liquid-glass face is a desktop treatment; on a 56px bar it only
+     blurred the logo and cost a backdrop-filter per frame. */
+  header.nav::before,
+  header.nav::after { display: none; }
+
+  header.nav .navin {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 56px !important;
+    padding: 0 4px;
+  }
+
+  header.nav .navin > .logo {
+    order: 1;
+    margin-right: auto;
+    /* Clamp, not a fixed size: four 48px controls plus the wordmark must fit
+       320px without the menu button sliding off the edge. */
+    font-size: clamp(0.84rem, 3.5vw, 1.02rem);
+    letter-spacing: clamp(0.06em, 0.9vw, 0.13em);
+    color: var(--color-bg);
+  }
+
+  header.nav .desk { display: none; }
+
+  header.nav .icons {
+    order: 2;
+    display: flex;
+    gap: 0;
+  }
+
+  header.nav .icons > a,
+  header.nav .icons > button {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    color: var(--color-bg);
+  }
+
+  header.nav .icons svg { width: 20px; height: 20px; }
+
+  /* Account lives in the tab bar now. */
+  header.nav .icons > a[href="/account"] { display: none; }
+
+  header.nav .wish-count,
+  header.nav .bag-count {
+    top: 7px;
+    right: 5px;
+    min-width: 17px;
+    height: 17px;
+    font-size: 10px;
+    line-height: 17px;
+  }
+
+  header.nav .burger {
+    order: 3;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    padding: 13px;
+    margin-left: 0;
+  }
+
+  /* Home: transparent over the hero for the first 40px, with a soft scrim so
+     the champagne logo and icons stay legible on a bright frame. */
+  .app-shell.has-hero header.nav.stage-1 {
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--velvet) 58%, transparent),
+      transparent
+    );
+    box-shadow: none;
+  }
+
+  .app-shell.has-hero header.nav.stage-2,
+  .app-shell.has-hero header.nav.stage-3 { background: var(--color-chrome); }
+
+  /* Drawer: 88vw wide, 48px search, 56px rows. */
+  .drawer { width: 88vw; max-width: 88vw; padding: 14px 18px 28px; }
+  .drawer-search { min-height: 48px; font-size: 16px; }
+  .drow { min-height: 56px; }
+  .drawer-bottom a { display: flex; align-items: center; min-height: 48px; }
+
+  /* ---------- Bottom tab bar ---------- */
+  .mtab {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 80;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    background: var(--color-surface);
+    border-top: 1px solid var(--color-border);
+    box-shadow: 0 -8px 22px color-mix(in srgb, var(--color-primary) 16%, transparent);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .mtab__item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 56px;
+    color: var(--color-muted);
+    text-decoration: none;
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+
+  .mtab__item.is-active { color: var(--color-primary); }
+
+  .mtab__item.is-active::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    width: 26px;
+    height: 2px;
+    border-radius: 0 0 2px 2px;
+    background: var(--color-primary);
+  }
+
+  .mtab__icon { position: relative; display: inline-flex; }
+  .mtab__icon svg { width: 21px; height: 21px; }
+
+  .mtab__badge {
+    position: absolute;
+    top: -5px;
+    right: -9px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--color-primary);
+    color: var(--color-surface);
+    font-size: 10px;
+    line-height: 16px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .mtab__item:active { transform: scale(0.98); }
+
+  /* ---------- Footer: accordions + back to top ---------- */
+  .site-footer { padding-bottom: calc(56px + env(safe-area-inset-bottom) + 24px); }
+  .footer-grid { gap: 0; }
+
+  .footer-col {
+    border-bottom: 1px solid color-mix(in srgb, var(--color-tag) 22%, transparent);
+  }
+
+  .footer-col > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 56px;
+    cursor: pointer;
+    list-style: none;
+    color: var(--color-tag);
+    font-size: 0.82rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .footer-col > summary::-webkit-details-marker { display: none; }
+
+  .footer-col > summary::after {
+    content: "+";
+    font-size: 1.15rem;
+    font-weight: 400;
+    letter-spacing: 0;
+  }
+
+  .footer-col[open] > summary::after { content: "−"; }
+
+  .footer-col .footer-links { padding-bottom: 12px; }
+  .footer-col .footer-links a { display: block; min-height: 48px; line-height: 48px; }
+
+  .footer-social { gap: 8px; }
+  .footer-social a { width: 48px; height: 48px; }
+  .footer-social svg { width: 18px; height: 18px; }
+
+  .footer-bottom { flex-direction: column; align-items: flex-start; gap: 10px; }
+
+  .footer-top {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 48px;
+    margin-top: 12px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-tag);
+    font: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+  }
+
+  /* ---------- Home: hero ---------- */
+  .hero { min-height: 560px; }
+
+  /* The tab bar is fixed over the bottom 56px on Home, so the hero stops
+     above it instead of sliding its second CTA underneath. */
+  .app-shell.has-hero .hero { height: calc(100svh - var(--hero-nav) - 56px); min-height: 560px; }
+
+  .hero::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    pointer-events: none;
+    background: linear-gradient(
+      to top,
+      color-mix(in srgb, var(--velvet) 74%, transparent) 0%,
+      color-mix(in srgb, var(--velvet) 34%, transparent) 48%,
+      transparent 78%
+    );
+  }
+
+  /* The ≤700px desktop-era rule hid the signature entirely; on phones it is
+     the only visible brand line above the CTAs, so it comes back. */
+  .hero__signature {
+    display: block;
+    left: 16px;
+    right: auto;
+    bottom: 47%;
+    text-align: left;
+  }
+
+  .hero__signature > span {
+    color: var(--color-bg);
+    font-size: 11.5px;
+    letter-spacing: 0.16em;
+  }
+
+  .hero__signature p {
+    color: var(--color-bg);
+    font-size: clamp(27px, 7.4vw, 34px);
+  }
+
+  .hero__actions {
+    left: 16px;
+    right: 16px;
+    bottom: calc(56px + 16px + env(safe-area-inset-bottom));
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .hero__button {
+    width: 100%;
+    min-height: 52px;
+    font-size: 11.5px;
+    text-align: center;
+  }
+
+  .hero__lookbook {
+    justify-content: center;
+    min-height: 48px;
+    color: var(--color-bg);
+    font-size: 11.5px;
+  }
+
+  .hero__bottom-left { display: none; }
+  .hero__copyright { right: 16px; bottom: calc(56px + 8px); font-size: 10px; color: var(--color-bg); }
+
+  /* ---------- Home: trust strip as a rail ---------- */
+  .cat-strip { padding-inline: 12px; }
+
+  .cat-strip__list {
+    display: flex;
+    gap: 26px;
+    padding: 16px 4px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .cat-strip__list::-webkit-scrollbar { display: none; }
+
+  .cat-strip__item {
+    flex: 0 0 auto;
+    flex-direction: row;
+    gap: 8px;
+    min-height: 48px;
+    scroll-snap-align: start;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .cat-strip__icon { width: 22px; height: 22px; }
+  .cat-strip__label { font-size: 0.8rem; }
+
+  /* ---------- Home: category grid, 2x2 at 4:5 ---------- */
+  .cat-grid { gap: 8px; background: transparent; }
+
+  .cat-card {
+    --cat-h: auto;
+    height: auto;
+    aspect-ratio: 4 / 5;
+    border-radius: var(--radius);
+  }
+
+  .cat-card__label { font-size: 1.05rem; }
+
+  /* ---------- Home: bestsellers as a snap rail ---------- */
+  .fpc-grid {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 76%;
+    grid-template-columns: none;
+    justify-items: stretch;
+    gap: 12px;
+    padding: 4px 0 18px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .fpc-grid::-webkit-scrollbar { display: none; }
+  .fpc-grid > .fpc { max-width: none; scroll-snap-align: start; }
+  .fpc__heart { width: 48px; height: 48px; }
+  .fpc__buy { min-height: 48px; }
+  .fpc__compare { width: 48px; height: 48px; }
+
+  /* ---------- Home: journal rail ---------- */
+  .home-journal-rail {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 82%;
+    grid-template-columns: none;
+    gap: 12px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    padding-bottom: 8px;
+  }
+
+  .home-journal-rail::-webkit-scrollbar { display: none; }
+  .home-journal-rail > * { scroll-snap-align: start; }
+
+  /* ---------- Home: craft, quotes, bulk, instagram ---------- */
+  .craft-banner { padding-block: 56px; }
+  .craft-banner__content { padding: 0 4px; }
+
+  .tst__card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  .tst__media { max-width: 100%; }
+  .tst__photo { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; }
+  .tst__quote { max-width: 44ch; font-size: 1.12rem; }
+  .tst__arrow { width: 48px; height: 48px; }
+
+  .tst__dot { position: relative; }
+  .tst__dot::after { content: ""; position: absolute; inset: -16px -6px; }
+
+  .cta-band-section .cta-band {
+    margin-inline: -12px;
+    border-radius: 0;
+    padding: 34px 16px;
+  }
+
+  .cta-band-section .btn-group {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .cta-band-section .btn { width: 100%; min-height: 48px; }
+
+  .ig-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+
+  /* ---------- Contact: single column, no sideways scroll ---------- *
+     The two-column grid sized its track from the enquiry card's content
+     (350px inside a 279px box at 320px), pushing the intro off-screen. */
+  .contact-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+
+  .contact-grid > * { min-width: 0; }
+
+  .contact-intro,
+  .contact-intro__sub,
+  .contact-cards { width: 100%; max-width: 100%; }
+
+  .contact-intro__title {
+    font-size: clamp(1.9rem, 8.6vw, 2.6rem);
+    margin-inline: 0;
+  }
+
+  /* ---------- Shared mobile polish ---------- */
+  .section { padding-block: 48px; }
+  .preview-card h3,
+  .fpc__name { text-wrap: balance; }
+  p { text-wrap: pretty; }
+}
+
+@media (min-width: 768px) {
+  /* Desktop keeps the footer columns as plain lists, not accordions. */
+  .footer-col > summary {
+    margin-bottom: var(--sp-4);
+    color: var(--color-accent);
+    font-family: var(--font-body);
+    font-size: 0.82rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    list-style: none;
+    pointer-events: none;
+  }
+
+  .footer-col > summary::-webkit-details-marker { display: none; }
+  .footer-top { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero__button,
+  .mtab__item { transform: none; }
+}

@@ -18,6 +18,7 @@ import { Outlet, useLocation } from "react-router-dom";
 
 import Navbar from "./Navbar.jsx";
 import Footer from "./Footer.jsx";
+import MobileTabBar, { isTabBarHidden } from "./MobileTabBar.jsx";
 import CustomCursor from "../../animations/CustomCursor.jsx";
 import { ROUTES } from "../../constants/routes.js";
 
@@ -37,6 +38,7 @@ function ScrollToTop() {
 export default function Layout() {
   const { pathname } = useLocation();
   const hasHero = HERO_ROUTES.includes(pathname);
+  const tabbed = !isTabBarHidden(pathname);
 
   return (
     <div className={`app-shell${hasHero ? " has-hero" : ""}`}>
@@ -47,11 +49,12 @@ export default function Layout() {
 
       <Navbar />
 
-      <main id="main" className="app-main">
+      <main id="main" className={`app-main${tabbed ? " app-main--tabbed" : ""}`}>
         <Outlet />
       </main>
 
       <Footer />
+      <MobileTabBar />
       <CustomCursor />
     </div>
   );

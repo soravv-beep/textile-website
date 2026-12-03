@@ -44,8 +44,8 @@ const PAYMENTS = ["Razorpay", "UPI", "Cards", "COD"];
 
 function Column({ title, links }) {
   return (
-    <div>
-      <h4>{title}</h4>
+    <details className="footer-col" open>
+      <summary>{title}</summary>
       <ul className="footer-links">
         {links.map((link) => (
           <li key={`${link.to}-${link.label}`}>
@@ -53,7 +53,7 @@ function Column({ title, links }) {
           </li>
         ))}
       </ul>
-    </div>
+    </details>
   );
 }
 
@@ -121,6 +121,14 @@ export default function Footer() {
             <a href={CONTACT.phoneHref}>{CONTACT.phoneDisplay}</a>
           </span>
         </div>
+
+        <button
+          type="button"
+          className="footer-top"
+          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+        >
+          Back to top <span aria-hidden="true">↑</span>
+        </button>
       </div>
     </footer>
   );

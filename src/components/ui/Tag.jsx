@@ -1,6 +1,6 @@
 /**
- * <Tag /> — small pill label (Light Coral by default).
- * Light Coral always uses DARK text (--color-text) so the label clears WCAG AA.
+ * <Tag /> — small pill label (tag tint by default).
+ * The tag tint always uses DARK text (--color-text) so the label clears WCAG AA.
  *
  * @param {object} props
  * @param {"coral"|"tan"|"orange"|"outline"|"eco"} [props.tone="coral"]

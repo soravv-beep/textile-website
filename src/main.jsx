@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App.jsx";
 import "./styles/globals.css";
+import "./styles/mobile-dev1.css";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>

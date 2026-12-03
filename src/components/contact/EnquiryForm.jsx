@@ -1,10 +1,19 @@
 /**
- * <EnquiryForm /> — the Contact page enquiry form (Dev 1).
+ * <EnquiryForm /> — the shared enquiry form (Dev 1).
  *
- * Fields: Name, Email, Phone (+91 default), Enquiry Type, Quantity (only when
- * "Bulk Order" is selected), Message. Full-width burnt-orange submit, privacy
- * line underneath, inline validation (email format, 10-digit phone, required),
- * a honeypot field for spam, and a success state with an animated checkmark.
+ * Used on /contact and on /bulk-orders. Fields: Name, Email, Phone (+91
+ * default), Enquiry Type, Quantity (only for bulk-style enquiries), Message.
+ * The bulk variant adds Company / studio, Product interest and Delivery
+ * timeline. Full-width burnt-orange submit, privacy line underneath, inline
+ * validation (email format, 10-digit phone, required), a honeypot field for
+ * spam, and a success state with an animated checkmark.
+ *
+ * Props:
+ *   defaultType  preselected enquiry type — "Retail" on Contact,
+ *                "Bulk Order" on /bulk-orders
+ *   source       sent with the payload so the studio knows which page it came from
+ *   variant      "bulk" reveals the trade fields
+ *   submitLabel  CTA text
  *
  * Submission: POSTs JSON to import.meta.env.VITE_FORM_ENDPOINT. Until that env
  * var is configured in .env.local the form runs in demo mode and reports the
@@ -24,14 +33,33 @@ const ENDPOINT = import.meta.env.VITE_FORM_ENDPOINT;
 
 const ENQUIRY_TYPES = ["Retail", "Bulk Order", "Custom Design", "Other"];
 
+const INTERESTS = [
+  "Rugs & dhurries",
+  "Cushion covers",
+  "Throws & blankets",
+  "Table & kitchen linen",
+  "Curtains & drapes",
+  "Mixed / private label"
+];
+
+const TIMELINES = [
+  "Within 2 weeks",
+  "1–2 months",
+  "3–6 months",
+  "Planning ahead — no date yet"
+];
+
 const EMPTY = {
   name: "",
   email: "",
   phone: "",
   type: "Retail",
   quantity: "",
+  organisation: "",
+  interest: "",
+  timeline: "",
   message: "",
-  company: "" // honeypot — real users never see or fill this
+  website: "" // honeypot — real users never see or fill this
 };
 
 function validate(form) {
@@ -52,8 +80,13 @@ function validate(form) {
   return errors;
 }
 
-export default function EnquiryForm() {
-  const [form, setForm] = useState(EMPTY);
+export default function EnquiryForm({
+  defaultType = "Retail",
+  source = "contact-page",
+  variant = "contact",
+  submitLabel = "Send Enquiry"
+}) {
+  const [form, setForm] = useState(() => ({ ...EMPTY, type: defaultType }));
   const [errors, setErrors] = useState({});
   const [status, setStatus] = useState("idle"); // idle | sending | done
 
@@ -80,12 +113,12 @@ export default function EnquiryForm() {
         const response = await fetch(ENDPOINT, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...form, phone: form.phone.trim(), source: "contact-page" })
+          body: JSON.stringify({ ...form, phone: form.phone.trim(), source })
         });
         if (!response.ok) throw new Error(`Enquiry failed: ${response.status}`);
       }
       setStatus("done");
-      setForm(EMPTY);
+      setForm({ ...EMPTY, type: defaultType });
     } catch {
       setStatus("idle");
       setErrors({ message: "We couldn't send that just now — please email us directly." });
@@ -194,6 +227,60 @@ export default function EnquiryForm() {
         </div>
       </div>
 
+      {/* Trade-only context — helps the studio quote without a follow-up email */}
+      {variant === "bulk" && (
+        <>
+          <div className="form-row">
+            <div className="form-group">
+              <label htmlFor="eq-organisation">Company / studio (optional)</label>
+              <input
+                id="eq-organisation"
+                name="organisation"
+                type="text"
+                autoComplete="organization"
+                placeholder="Store, studio or hotel name"
+                value={form.organisation}
+                onChange={update("organisation")}
+              />
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="eq-interest">Product interest</label>
+              <select
+                id="eq-interest"
+                name="interest"
+                value={form.interest}
+                onChange={update("interest")}
+              >
+                <option value="">Not sure yet</option>
+                {INTERESTS.map((interest) => (
+                  <option key={interest} value={interest}>
+                    {interest}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="eq-timeline">Delivery timeline</label>
+            <select
+              id="eq-timeline"
+              name="timeline"
+              value={form.timeline}
+              onChange={update("timeline")}
+            >
+              <option value="">Flexible</option>
+              {TIMELINES.map((timeline) => (
+                <option key={timeline} value={timeline}>
+                  {timeline}
+                </option>
+              ))}
+            </select>
+          </div>
+        </>
+      )}
+
       {/* Quantity appears only for bulk enquiries */}
       {isBulk && (
         <div className={`form-group${errors.quantity ? " field--error" : ""}`}>
@@ -243,20 +330,20 @@ export default function EnquiryForm() {
 
       {/* Honeypot: hidden from users and screen readers, bots fill it in. */}
       <div className="hp-field" aria-hidden="true">
-        <label htmlFor="eq-company">Company (leave blank)</label>
+        <label htmlFor="eq-website">Website (leave blank)</label>
         <input
-          id="eq-company"
-          name="company"
+          id="eq-website"
+          name="website"
           type="text"
           tabIndex={-1}
           autoComplete="off"
-          value={form.company}
-          onChange={update("company")}
+          value={form.website}
+          onChange={update("website")}
         />
       </div>
 
       <Button type="submit" variant="primary" block arrow loading={status === "sending"}>
-        Send Enquiry
+        {submitLabel}
       </Button>
 
       <p className="form-hint enquiry-form__privacy">

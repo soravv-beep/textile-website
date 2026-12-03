@@ -1,377 +1,695 @@
-import { useState } from "react";
+/**
+ * Sustainability (Dev 1) — route /sustainability.
+ *
+ * Tone rules for this page: no greenwashing, no invented results. Every number
+ * is either a published target or explicitly marked as a working estimate, and
+ * certifications only appear with a visible "on request" state until the
+ * licence copies are verified.
+ *
+ * Sections
+ *   1. .page-hero + breadcrumb — promise, intro, natural-fibre photograph
+ *   2. Impact targets — useCountUp counters, each with a footnote
+ *   3. Materials — accessible tabs (arrow keys) with texture image + facts
+ *   4. Certifications — Card grid with scope, certificate number, PDF link
+ *   5. From fibre to floor — tan rail draws in on scroll
+ *   6. People first — artisan image + partner code checklist
+ *   7. Care & longevity — three cards linking to the FAQ care guide
+ *   8. Commitments — table with text-labelled progress bars
+ *   9. Closing band — contact and bulk-order CTAs
+ */
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import PageMeta from "../components/PageMeta.jsx";
 import Button from "../components/ui/Button.jsx";
-import Tag from "../components/ui/Tag.jsx";
-import SectionHeading from "../components/ui/SectionHeading.jsx";
+import Card from "../components/ui/Card.jsx";
 import Container from "../components/ui/Container.jsx";
-import { Modal } from "../components/ui/Overlay.jsx";
-import Reveal from "../animations/Reveal.jsx";
+import SectionHeading from "../components/ui/SectionHeading.jsx";
+import Tag from "../components/ui/Tag.jsx";
+import { useCountUp } from "../hooks/useCountUp.js";
 import { ROUTES } from "../constants/routes.js";
-import {
-  SUSTAINABILITY_STATS,
-  SUSTAINABLE_MATERIALS,
-  CERTIFICATIONS,
-  PROCESS_LIFECYCLE,
-  WATER_AND_WASTE_PRACTICES,
-  SOURCING_REGIONS
-} from "../data/sustainabilityData.js";
+
+/* ------------------------------------------------------------------ */
+/* Content                                                             */
+/* ------------------------------------------------------------------ */
+
+/*
+ * TODO(content): these are roadmap targets, not audited results. Replace the
+ * values with measured figures and update the footnotes before launch — do not
+ * present a target as an achievement.
+ */
+const IMPACT = [
+  {
+    target: 100,
+    suffix: "%",
+    label: "Plastic-free packaging",
+    note: "Target 2026 — every order dispatched without single-use plastic."
+  },
+  {
+    target: 60,
+    suffix: "%",
+    label: "Recycled fibre in flatweaves",
+    note: "Target 2027 — share of certified recycled yarn across the dhurrie range."
+  },
+  {
+    target: 48,
+    suffix: "",
+    label: "Artisan households",
+    note: "Target 2027 — partner count; the current baseline is being audited."
+  },
+  {
+    target: 90,
+    suffix: "%",
+    label: "Traceable fibre",
+    note: "Target 2028 — share of yarn we can trace back to a named supplier."
+  }
+];
+
+const MATERIALS = [
+  {
+    id: "organic-cotton",
+    label: "Organic Cotton",
+    tag: "Plant fibre",
+    image: "/product-images-v2/coral-cotton-accent-rug-second.jpg",
+    alt: "Close-up of a coral handwoven cotton rug with an ivory geometric border",
+    origin:
+      "Rain-fed farms in Kutch and Vidarbha, spun by cooperatives we buy from directly rather than through a yarn trader.",
+    better:
+      "A renewable fibre that is breathable, soft against skin and biodegradable at the end of its life. Organic farming avoids the synthetic pesticide load of conventional cotton.",
+    care: "Cold machine wash on a gentle cycle, line dry in shade, and skip bleach and fabric softener."
+  },
+  {
+    id: "recycled-fibre",
+    label: "Recycled Fibre",
+    tag: "Regenerated",
+    image: "/product-images-v2/himalayan-wool-throw.webp",
+    alt: "Textured woven throw photographed in daylight, used as a recycled-fibre texture reference",
+    origin:
+      "Panipat's recycling cluster, where textile off-cuts and post-consumer wool are sorted, shredded and re-spun into new yarn.",
+    better:
+      "Keeps usable fibre out of landfill and reduces demand for virgin wool. Dark and heathered shades need less re-dyeing, which saves water at the dye house.",
+    care: "Vacuum gently, spot clean with cool water, and use a professional clean for deep soil."
+  },
+  {
+    id: "wool",
+    label: "Wool",
+    tag: "Animal fibre",
+    image: "/product-images-v2/charcoal-wool-area-rug-second.jpg",
+    alt: "Macro photograph of the dense pile of a charcoal wool rug",
+    origin:
+      "Hand-spun desi wool from small flocks in Rajasthan and Kutch, bought at the fleece rather than at auction.",
+    better:
+      "Durable, naturally stain-resistant and warm underfoot. A wool rug holds its shape for decades and needs less washing than a synthetic pile.",
+    care: "Air it between seasons, blot spills immediately, dry clean rather than wash, and never wring."
+  },
+  {
+    id: "jute",
+    label: "Jute",
+    tag: "Plant fibre",
+    image: "/product-images-v2/boho-jute-area-rug.webp",
+    alt: "Braided natural jute rug with a raised border on a pale floor",
+    origin:
+      "Rain-fed jute from smallholders in Bengal and Assam, retted and spun close to where it is grown.",
+    better:
+      "A fast-growing, low-input plant fibre that is strong, fully biodegradable and needs no irrigation beyond the monsoon.",
+    care: "Spot clean only, keep it dry, vacuum without a beater bar, and rotate the rug every few months."
+  }
+];
+
+/*
+ * TODO(content): only display certifications the business actually holds.
+ * Keep the certificate number and PDF hidden ("On request") until the licence
+ * copy and its validity dates have been verified — never publish a mark we
+ * cannot evidence.
+ */
+const CERTIFICATIONS = [
+  {
+    id: "oeko-tex",
+    mark: "OEKO-TEX®",
+    sub: "STANDARD 100",
+    tag: "Textile safety",
+    meaning: "Tests finished textiles and the dyes used on them for harmful substances.",
+    scope: "Dyes, yarns, threads and the finished piece.",
+    number: null,
+    pdf: null
+  },
+  {
+    id: "gots",
+    mark: "GOTS",
+    sub: "Organic textile standard",
+    tag: "Organic",
+    meaning: "Verifies organic fibre content and processing from farm to finished textile.",
+    scope: "Cotton fibre, spinning and weaving partners.",
+    number: null,
+    pdf: null
+  },
+  {
+    id: "grs",
+    mark: "GRS",
+    sub: "Global Recycled Standard",
+    tag: "Recycled",
+    meaning: "Tracks recycled content and social criteria through the supply chain.",
+    scope: "Regenerated wool and recycled yarn lines.",
+    number: null,
+    pdf: null
+  },
+  {
+    id: "iso",
+    mark: "ISO",
+    sub: "9001 quality management",
+    tag: "Quality",
+    meaning: "Documents consistent quality management and corrective processes.",
+    scope: "Studio and production partners.",
+    number: null,
+    pdf: null
+  }
+];
+
+const PROCESS = [
+  {
+    title: "Sourcing",
+    fact: "Natural fibres come from named cooperatives and smallholders — no anonymous yarn traders."
+  },
+  {
+    title: "Dyeing",
+    fact: "Low-impact dyes, with spent dye bath treated on site before any discharge."
+  },
+  {
+    title: "Weaving",
+    fact: "Handloom only across our partner workshops; no power looms in the supply chain."
+  },
+  {
+    title: "Finishing",
+    fact: "Fringes are knotted by hand and pieces are steamed, checked and folded without plastic."
+  },
+  {
+    title: "Shipping",
+    fact: "Recycled cartons for retail orders; sea freight for export wherever the timeline allows."
+  }
+];
+
+const PEOPLE = [
+  "Written wage agreements above the local legal minimum",
+  "Safe looms, ventilation, drinking water and clean washrooms",
+  "Paid training for new weavers, including women returning to work",
+  "No child labour, checked at every partner visit"
+];
+
+const CARE = [
+  {
+    title: "Wash",
+    body: "Cold water, gentle detergent, no bleach. Wool and jute should never go in a machine.",
+    link: `${ROUTES.faq}#care`
+  },
+  {
+    title: "Store",
+    body: "Roll rugs pile-out, never fold. Wrap in breathable cotton and keep away from damp.",
+    link: `${ROUTES.faq}#care`
+  },
+  {
+    title: "Repair",
+    body: "A loose fringe or a pulled thread can be rewoven. Send a photo before it spreads.",
+    link: ROUTES.contact
+  }
+];
+
+/*
+ * TODO(content): progress values are internal working estimates, not audited
+ * results. Replace them with measured progress before launch.
+ */
+const COMMITMENTS = [
+  {
+    goal: "Remove single-use plastic from all packaging",
+    year: "2026",
+    status: "In progress",
+    progress: 70
+  },
+  {
+    goal: "100% certified organic cotton across the range",
+    year: "2027",
+    status: "In progress",
+    progress: 55
+  },
+  {
+    goal: "Publish an independently audited impact report",
+    year: "2026",
+    status: "Planned",
+    progress: 20
+  },
+  {
+    goal: "Living-wage review with every partner cluster",
+    year: "2027",
+    status: "In progress",
+    progress: 40
+  }
+];
+
+/* ------------------------------------------------------------------ */
+/* Small pieces                                                        */
+/* ------------------------------------------------------------------ */
+
+function ImpactStat({ item }) {
+  const { ref, value } = useCountUp(item.target, { duration: 1500 });
+  return (
+    <div className="sust-stat" ref={ref}>
+      <p className="sust-stat__value">
+        {Math.round(value)}
+        {item.suffix}
+      </p>
+      <p className="sust-stat__label">{item.label}</p>
+      <p className="sust-stat__note">{item.note}</p>
+    </div>
+  );
+}
+
+const Tick = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+    <path d="m4 12.5 5 5L20 6.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+/* ------------------------------------------------------------------ */
+/* Page                                                                */
+/* ------------------------------------------------------------------ */
 
 export default function Sustainability() {
-  const [activeAccordion, setActiveAccordion] = useState(WATER_AND_WASTE_PRACTICES[0]?.id);
-  const [selectedCert, setSelectedCert] = useState(null);
+  const [tab, setTab] = useState(MATERIALS[0].id);
+  const [flowDrawn, setFlowDrawn] = useState(false);
+  const tabRefs = useRef([]);
+  const flowRef = useRef(null);
 
-  const toggleAccordion = (id) => {
-    setActiveAccordion((prev) => (prev === id ? null : id));
+  const activeTab = MATERIALS.find((item) => item.id === tab) ?? MATERIALS[0];
+
+  /* Draw the tan process rail the first time the section is reached. */
+  useEffect(() => {
+    const node = flowRef.current;
+    if (!node) return undefined;
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setFlowDrawn(true);
+      return undefined;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setFlowDrawn(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.3 }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  const onTabKeyDown = (event, index) => {
+    const last = MATERIALS.length - 1;
+    let next = null;
+    if (event.key === "ArrowRight") next = index === last ? 0 : index + 1;
+    if (event.key === "ArrowLeft") next = index === 0 ? last : index - 1;
+    if (event.key === "Home") next = 0;
+    if (event.key === "End") next = last;
+    if (next === null) return;
+    event.preventDefault();
+    setTab(MATERIALS[next].id);
+    tabRefs.current[next]?.focus();
   };
 
   return (
-    <>
+    <div className="sust-page">
       <PageMeta
-        title="Sustainability & Certifications | WovenHaat"
-        description="Our slow craft commitment: 100% GOTS organic cotton, OEKO-TEX non-toxic dyes, zero-landfill recycling, and 48 artisan families empowered."
+        title="Sustainability & Certifications — Materials, People, Commitments | WovenHaat"
+        description="Where our cotton, wool, jute and recycled fibres come from, what our certifications cover, how pieces are made, and the targets we are still working towards."
       />
 
-      {/* 1. Hero Section */}
-      <section className="sus-hero">
+      {/* 1 — HERO ------------------------------------------------ */}
+      <header className="page-hero sust-hero">
         <Container>
-          <div className="sus-hero__inner">
-            <Reveal>
-              <span className="eyebrow">RESPONSIBLE BY DESIGN</span>
-              <h1 className="sus-hero__title">Made slowly. Made to last.</h1>
-              <p className="sus-hero__lead">
-                In an era of hyper-fast polyester fashion, we believe true luxury is mindful.
-                From rain-fed organic cotton farms in Kutch to solar-assisted dye halls in Panipat,
-                every thread is woven with respect for our planet and generational artisans.
+          <nav aria-label="Breadcrumb">
+            <ol className="breadcrumb">
+              <li>
+                <Link to={ROUTES.home}>Home</Link>
+              </li>
+              <li aria-current="page">Sustainability</li>
+            </ol>
+          </nav>
+
+          <div className="sust-hero__grid">
+            <div>
+              <span className="eyebrow">Our promise</span>
+              <h1 className="sust-hero__title">Made to last, made to care</h1>
+              <p className="sust-hero__lead">
+                We weave slowly, in small runs, with natural fibres and handlooms.
+                This page is what we can evidence today — and the targets we are
+                still working towards.
               </p>
-              <div className="sus-hero__ctas">
-                <Button as="a" href="#certifications" variant="primary">
-                  Explore Certifications
-                </Button>
-                <Button as="a" href="#lifecycle" variant="outline">
-                  Our 4-Step Lifecycle
-                </Button>
-              </div>
-            </Reveal>
-          </div>
-        </Container>
-      </section>
-
-      {/* 2. Impact Stats Strip */}
-      <section className="section" style={{ paddingTop: 0, paddingBottom: "64px" }}>
-        <Container>
-          <Reveal>
-            <div className="sus-stats-grid">
-              {SUSTAINABILITY_STATS.map((stat) => (
-                <div key={stat.label} className="sus-stat-card">
-                  <div className="sus-stat-card__val">{stat.value}</div>
-                  <div className="sus-stat-card__lbl">{stat.label}</div>
-                  <p className="sus-stat-card__desc">{stat.detail}</p>
-                </div>
-              ))}
+              <p className="sust-hero__note">
+                No offsets dressed up as action. Where a number is not verified, we
+                say so.
+              </p>
             </div>
-          </Reveal>
-        </Container>
-      </section>
 
-      {/* 3. Sustainable Materials Section */}
-      <section className="section section--alt" id="materials">
-        <Container>
-          <Reveal>
-            <SectionHeading
-              label="Natural Foundations"
-              title="Purity You Can Feel"
-              subtitle="We refuse synthetic polyester filaments and chemical coatings. Only certified organic fibers and natural minerals touch our looms."
-            />
-          </Reveal>
-
-          <div className="sus-materials-grid">
-            {SUSTAINABLE_MATERIALS.map((mat, idx) => (
-              <Reveal key={mat.id} delay={idx * 0.1}>
-                <div className="sus-material-card">
-                  <img
-                    src={mat.image}
-                    alt={mat.name}
-                    className="sus-material-card__img"
-                    loading="lazy"
-                  />
-                  <div className="sus-material-card__body">
-                    <div className="sus-material-card__head">
-                      <h3 className="sus-material-card__title">{mat.name}</h3>
-                      <Tag tone={mat.tagTone}>{mat.tag}</Tag>
-                    </div>
-                    <p className="sus-material-card__text">{mat.description}</p>
-                    <ul className="sus-material-card__list">
-                      {mat.features.map((feat) => (
-                        <li key={feat}>{feat}</li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        </Container>
-      </section>
-
-      {/* 4. Certifications Verification Grid */}
-      <section className="section" id="certifications">
-        <Container>
-          <Reveal>
-            <SectionHeading
-              label="Third-Party Audits"
-              title="Verified Credentials, Not Greenwashing"
-              subtitle="Transparency is non-negotiable. Every claim is substantiated by internationally accredited textile testing laboratories and ethical trade bodies."
-            />
-          </Reveal>
-
-          <div className="sus-cert-grid">
-            {CERTIFICATIONS.map((cert, idx) => (
-              <Reveal key={cert.id} delay={idx * 0.1}>
-                <div className="sus-cert-card">
-                  <div className="sus-cert-card__top">
-                    <div>
-                      <h3 className="sus-cert-card__name">{cert.name}</h3>
-                      <div className="sus-cert-card__full">{cert.fullName}</div>
-                    </div>
-                    <Tag tone="eco">{cert.badgeLabel}</Tag>
-                  </div>
-
-                  <div className="sus-cert-card__meta">
-                    <span className="sus-cert-card__meta-item">
-                      License: <strong>{cert.licenceNumber}</strong>
-                    </span>
-                    <span className="sus-cert-card__meta-item">
-                      Valid Till: <strong>{cert.validTill}</strong>
-                    </span>
-                  </div>
-
-                  <p className="sus-cert-card__summary">{cert.summary}</p>
-
-                  <ul className="sus-cert-card__highlights">
-                    {cert.highlights.map((h) => (
-                      <li key={h}>{h}</li>
-                    ))}
-                  </ul>
-
-                  <div className="sus-cert-card__action">
-                    <span className="sus-cert-card__verified">
-                      <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true">
-                        <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-                      </svg>
-                      Verified & Active
-                    </span>
-
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setSelectedCert(cert)}
-                    >
-                      Certificate Details
-                    </Button>
-                  </div>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        </Container>
-      </section>
-
-      {/* 5. Production Lifecycle / 4-Step Process */}
-      <section className="section section--alt" id="lifecycle">
-        <Container>
-          <Reveal>
-            <SectionHeading
-              label="Slow Production"
-              title="The 4-Step Conscious Lifecycle"
-              subtitle="From the cotton boll to your floorboards, see how human hands replace mechanical automation at every stage."
-            />
-          </Reveal>
-
-          <div className="sus-lifecycle-grid">
-            {PROCESS_LIFECYCLE.map((step, idx) => (
-              <Reveal key={step.step} delay={idx * 0.1}>
-                <div className="sus-lifecycle-step">
-                  <div className="sus-lifecycle-step__num">{step.step}</div>
-                  <div className="sus-lifecycle-step__phase">{step.phase}</div>
-                  <div className="sus-lifecycle-step__loc">{step.location}</div>
-                  <p className="sus-lifecycle-step__desc">{step.description}</p>
-                  <div className="sus-lifecycle-step__eco">{step.ecoMetric}</div>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        </Container>
-      </section>
-
-      {/* 6. Water & Waste Practices Accordion */}
-      <section className="section" id="water-and-waste">
-        <Container>
-          <div style={{ maxWidth: "860px", marginInline: "auto" }}>
-            <Reveal>
-              <SectionHeading
-                label="Resource Stewardship"
-                title="Closed-Loop Water & Zero-Waste Systems"
-                subtitle="Dyeing textiles historically drained freshwater tables. Here is how our Panipat facilities reverse that equation."
+            <figure className="sust-hero__media">
+              <img
+                src="/sustainability/natural-fibres.jpg"
+                alt="Cotton bolls, jute twine, undyed wool skeins and wooden knitting needles on linen"
+                width="880"
+                height="1184"
+                decoding="async"
               />
-            </Reveal>
+              <figcaption>Cotton, jute and wool — the fibres we build on.</figcaption>
+            </figure>
+          </div>
+        </Container>
+      </header>
 
-            <Reveal delay={0.15}>
-              <div className="sus-accordion">
-                {WATER_AND_WASTE_PRACTICES.map((item) => {
-                  const isOpen = activeAccordion === item.id;
-                  return (
-                    <div key={item.id} className="sus-accordion__item">
-                      <button
-                        type="button"
-                        className="sus-accordion__trigger"
-                        aria-expanded={isOpen}
-                        onClick={() => toggleAccordion(item.id)}
-                      >
-                        <span>{item.title}</span>
-                        <svg
-                          className="sus-accordion__icon"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <polyline points="6 9 12 15 18 9" />
-                        </svg>
-                      </button>
-                      {isOpen && (
-                        <div className="sus-accordion__body">
-                          <p style={{ margin: 0 }}>{item.body}</p>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+      {/* 2 — IMPACT TARGETS -------------------------------------- */}
+      <section className="sust-section sust-section--tight" aria-labelledby="sust-impact-h">
+        <Container>
+          <SectionHeading
+            id="sust-impact-h"
+            label="What we are aiming for"
+            title="Targets, not trophies"
+            subtitle="Each figure below is a commitment with a year attached. We publish a result only once it has been measured."
+          />
+
+          <div className="sust-stats">
+            {IMPACT.map((item) => (
+              <ImpactStat key={item.label} item={item} />
+            ))}
+          </div>
+
+          <p className="sust-note">
+            These are working targets from our roadmap. The first audited impact
+            report is planned for 2026; until then, nothing here is presented as an
+            achieved result.
+          </p>
+        </Container>
+      </section>
+
+      {/* 3 — MATERIALS ------------------------------------------- */}
+      <section className="sust-section sust-section--panel" id="materials" aria-labelledby="sust-materials-h">
+        <Container>
+          <SectionHeading
+            id="sust-materials-h"
+            label="Materials"
+            title="Four fibres we know well"
+            subtitle="What each one is, where it comes from, and how to keep it out of landfill."
+          />
+
+          <div className="sust-tabs" role="tablist" aria-label="Material guides">
+            {MATERIALS.map((item, index) => (
+              <button
+                key={item.id}
+                ref={(node) => {
+                  tabRefs.current[index] = node;
+                }}
+                type="button"
+                role="tab"
+                id={`sust-tab-${item.id}`}
+                className="sust-tab"
+                aria-selected={tab === item.id}
+                aria-controls={`sust-panel-${item.id}`}
+                tabIndex={tab === item.id ? 0 : -1}
+                onClick={() => setTab(item.id)}
+                onKeyDown={(event) => onTabKeyDown(event, index)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <div
+            className="sust-panel"
+            role="tabpanel"
+            id={`sust-panel-${activeTab.id}`}
+            aria-labelledby={`sust-tab-${activeTab.id}`}
+            tabIndex={0}
+          >
+            <figure className="sust-panel__media">
+              <img src={activeTab.image} alt={activeTab.alt} loading="lazy" decoding="async" />
+            </figure>
+
+            <div className="sust-panel__body">
+              <div className="sust-panel__head">
+                <h3>{activeTab.label}</h3>
+                <Tag tone="tan">{activeTab.tag}</Tag>
               </div>
-            </Reveal>
+
+              <dl className="sust-facts">
+                <div>
+                  <dt>Where it comes from</dt>
+                  <dd>{activeTab.origin}</dd>
+                </div>
+                <div>
+                  <dt>Why we use it</dt>
+                  <dd>{activeTab.better}</dd>
+                </div>
+                <div>
+                  <dt>Care</dt>
+                  <dd>{activeTab.care}</dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+
+          <p className="sust-note">
+            Material descriptions are written with our suppliers. Certification
+            scope is listed separately below.
+          </p>
+        </Container>
+      </section>
+
+      {/* 4 — CERTIFICATIONS -------------------------------------- */}
+      <section className="sust-section" id="certifications" aria-labelledby="sust-cert-h">
+        <Container>
+          <SectionHeading
+            id="sust-cert-h"
+            label="Certifications"
+            title="Paperwork we can show"
+            subtitle="A certification only means something with a licence number and a scope. We publish both, or we do not claim the mark."
+          />
+
+          <div className="sust-certs">
+            {CERTIFICATIONS.map((cert) => (
+              <Card as="article" key={cert.id} className="sust-cert" padded>
+                <div className="sust-cert__head">
+                  <span className="sust-cert__mark">
+                    <strong>{cert.mark}</strong>
+                    <small>{cert.sub}</small>
+                  </span>
+                  <Tag tone="eco">{cert.tag}</Tag>
+                </div>
+
+                <p className="sust-cert__meaning">{cert.meaning}</p>
+
+                <dl className="sust-cert__meta">
+                  <div>
+                    <dt>Scope</dt>
+                    <dd>{cert.scope}</dd>
+                  </div>
+                  <div>
+                    <dt>Certificate no.</dt>
+                    <dd>{cert.number || "On request"}</dd>
+                  </div>
+                </dl>
+
+                {cert.pdf ? (
+                  <a className="sust-cert__download" href={cert.pdf} download>
+                    Download certificate (PDF)
+                  </a>
+                ) : (
+                  <span
+                    className="sust-cert__download is-pending"
+                    title="The PDF is published once the certificate and licence number are verified."
+                  >
+                    Download certificate (PDF)
+                  </span>
+                )}
+              </Card>
+            ))}
+          </div>
+
+          <p className="sust-note">
+            Certificate numbers and PDFs are supplied once verification is complete.
+            Ask the studio if you need a copy for a tender or a project file.
+          </p>
+        </Container>
+      </section>
+
+      {/* 5 — FROM FIBRE TO FLOOR --------------------------------- */}
+      <section className="sust-section sust-section--panel" id="process" aria-labelledby="sust-process-h">
+        <Container>
+          <SectionHeading
+            id="sust-process-h"
+            label="From fibre to floor"
+            title="Five steps, one accountable chain"
+            subtitle="Every step below is a decision that changes the footprint of the finished piece."
+          />
+
+          <div className={`sust-flow${flowDrawn ? " is-drawn" : ""}`} ref={flowRef}>
+            <span className="sust-flow__rail" aria-hidden="true" />
+            <ol className="sust-flow__list">
+              {PROCESS.map((step, index) => (
+                <li className="sust-flow__step" key={step.title}>
+                  <span className="sust-flow__dot" aria-hidden="true">
+                    {index + 1}
+                  </span>
+                  <h3>{step.title}</h3>
+                  <p>{step.fact}</p>
+                </li>
+              ))}
+            </ol>
           </div>
         </Container>
       </section>
 
-      {/* 7. Artisan Clusters & Sourcing Map */}
-      <section className="section section--alt" id="clusters">
-        <Container>
-          <Reveal>
-            <SectionHeading
-              label="Geographic Heritage"
-              title="Four Historic Weaving Clusters"
-              subtitle="India's textile traditions vary by micro-climate and regional raw materials. We partner with master craftspeople in their native regions."
+      {/* 6 — PEOPLE FIRST ---------------------------------------- */}
+      <section className="sust-section" id="people" aria-labelledby="sust-people-h">
+        <Container className="sust-people">
+          <figure className="sust-people__media">
+            <img
+              src="/sustainability/artisan-hands.jpg"
+              alt="An artisan's hands threading terracotta yarn through a wooden handloom"
+              width="1248"
+              height="832"
+              loading="lazy"
+              decoding="async"
             />
-          </Reveal>
+          </figure>
 
-          <div className="sus-regions-grid">
-            {SOURCING_REGIONS.map((region, idx) => (
-              <Reveal key={region.id} delay={idx * 0.1}>
-                <div className="sus-region-card">
-                  <img
-                    src={region.image}
-                    alt={`${region.name} weaving cluster`}
-                    className="sus-region-card__img"
-                    loading="lazy"
-                  />
-                  <div className="sus-region-card__body">
-                    <h3 className="sus-region-card__name">{region.name}</h3>
-                    <div className="sus-region-card__craft">{region.craft}</div>
-                    <p className="sus-region-card__desc">{region.specialty}</p>
-                    <div className="sus-region-card__stat">
-                      <svg viewBox="0 0 20 20" width="14" height="14" fill="currentColor" aria-hidden="true">
-                        <path d="M9 6a3 3 0 11-6 0 3 3 0 016 0zM17 6a3 3 0 11-6 0 3 3 0 016 0zM12.93 17c.046-.327.07-.66.07-1a6.97 6.97 0 00-1.5-4.33A5 5 0 0119 16v1h-6.07zM6 11a5 5 0 015 5v1H1v-1a5 5 0 015-5z" />
-                      </svg>
-                      {region.families} artisan families supported
-                    </div>
-                  </div>
-                </div>
-              </Reveal>
+          <div className="sust-people__body">
+            <SectionHeading
+              id="sust-people-h"
+              label="People first"
+              title="The hands behind every piece"
+              subtitle="Handloom work is skilled work. Our partner code is written into every purchase order, and checked with the clusters each season."
+            />
+
+            <ul className="sust-check">
+              {PEOPLE.map((item) => (
+                <li key={item}>
+                  <span className="sust-check__icon" aria-hidden="true">
+                    <Tick />
+                  </span>
+                  {item}
+                </li>
+              ))}
+            </ul>
+
+            <p className="sust-note">
+              We are auditing these commitments with our partner clusters. Findings
+              will be published in the first impact report.
+            </p>
+          </div>
+        </Container>
+      </section>
+
+      {/* 7 — CARE & LONGEVITY ------------------------------------ */}
+      <section className="sust-section sust-section--panel" id="care" aria-labelledby="sust-care-h">
+        <Container>
+          <SectionHeading
+            id="sust-care-h"
+            label="Care & longevity"
+            title="The greenest piece is the one you keep"
+            subtitle="Most textile waste starts with a wash cycle or a storage mistake. These three habits add years."
+          />
+
+          <div className="sust-care">
+            {CARE.map((item) => (
+              <Card as={Link} to={item.link} key={item.title} className="sust-care__card" padded>
+                <h3>{item.title}</h3>
+                <p>{item.body}</p>
+                <span className="sust-care__link">Read the care guide →</span>
+              </Card>
             ))}
           </div>
         </Container>
       </section>
 
-      {/* 8. Call to Action */}
-      <section className="section" style={{ background: "var(--color-chrome)", color: "#F3EDE2" }}>
+      {/* 8 — COMMITMENTS ----------------------------------------- */}
+      <section className="sust-section" id="commitments" aria-labelledby="sust-commit-h">
         <Container>
-          <div style={{ textAlign: "center", maxWidth: "680px", marginInline: "auto" }}>
-            <Reveal>
-              <span className="eyebrow" style={{ color: "var(--color-accent)" }}>
-                TRANSPARENT LUXURY
-              </span>
-              <h2 style={{ color: "#F3EDE2", marginBottom: "var(--sp-4)" }}>
-                Bring slow craftsmanship into your home
-              </h2>
-              <p style={{ color: "#D7CBB6", fontSize: "1.1rem", lineHeight: 1.6, marginBottom: "var(--sp-6)" }}>
-                Every purchase directly finances health coverage, fair wages, and organic farming transitions
-                across our partner weaving communities.
-              </p>
-              <div style={{ display: "flex", gap: "var(--sp-4)", justifyContent: "center", flexWrap: "wrap" }}>
-                <Button as={Link} to={ROUTES.shop} variant="primary" size="lg">
-                  Shop Handwoven Collection
-                </Button>
-                <Button as={Link} to={ROUTES.lookbook} variant="outline-light" size="lg">
-                  Browse Styled Lookbook
-                </Button>
-              </div>
-            </Reveal>
+          <SectionHeading
+            id="sust-commit-h"
+            label="Commitments"
+            title="What we have promised, and by when"
+            subtitle="Progress is reviewed every quarter. A commitment without a date is a wish, so each one here carries a target year."
+          />
+
+          <div className="sust-table-wrap">
+            <table className="sust-table">
+              <caption className="visually-hidden">
+                Sustainability commitments with target year, status and progress
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Commitment</th>
+                  <th scope="col">Target</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Progress</th>
+                </tr>
+              </thead>
+              <tbody>
+                {COMMITMENTS.map((row) => (
+                  <tr key={row.goal}>
+                    <th scope="row">{row.goal}</th>
+                    <td>{row.year}</td>
+                    <td>
+                      <span className={`sust-status sust-status--${row.status === "Planned" ? "planned" : "progress"}`}>
+                        {row.status}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="sust-progress">
+                        <span
+                          className="sust-progress__track"
+                          role="progressbar"
+                          aria-label={`${row.goal} — progress`}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-valuenow={row.progress}
+                        >
+                          <span className="sust-progress__fill" style={{ width: `${row.progress}%` }} />
+                        </span>
+                        <span className="sust-progress__value">{row.progress}%</span>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
+
+          <p className="sust-note">
+            Percentages are internal working estimates, not audited results. They are
+            replaced with measured progress in the annual report.
+          </p>
         </Container>
       </section>
 
-      {/* Certificate Modal */}
-      {selectedCert && (
-        <Modal
-          open={Boolean(selectedCert)}
-          onClose={() => setSelectedCert(null)}
-          title={`${selectedCert.name} Verification`}
-        >
-          <div style={{ marginTop: "var(--sp-4)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "var(--sp-2)", marginBottom: "var(--sp-3)" }}>
-              <Tag tone="eco">Official Accreditation</Tag>
-              <span style={{ fontSize: "0.85rem", color: "var(--color-muted)" }}>
-                License: {selectedCert.licenceNumber}
-              </span>
-            </div>
-
-            <p style={{ fontSize: "0.95rem", lineHeight: 1.6, color: "var(--color-text)", marginBottom: "var(--sp-4)" }}>
-              {selectedCert.summary}
+      {/* 9 — CLOSING BAND ---------------------------------------- */}
+      <section className="sust-band" aria-labelledby="sust-band-h">
+        <Container className="sust-band__inner">
+          <div>
+            <span className="sust-band__eyebrow">Still curious?</span>
+            <h2 id="sust-band-h">Questions about our materials or certificates?</h2>
+            <p>
+              Ask the studio for a certificate copy, a fibre specification or a
+              supplier declaration — we answer with the paperwork we hold.
             </p>
-
-            <div style={{ background: "var(--color-bg)", padding: "var(--sp-4)", borderRadius: "var(--radius-sm)", marginBottom: "var(--sp-4)" }}>
-              <div style={{ fontSize: "0.825rem", fontWeight: 700, color: "var(--color-text)", marginBottom: "var(--sp-2)" }}>
-                Scope of Testing & Compliance:
-              </div>
-              <ul style={{ margin: 0, paddingLeft: "1.2rem", fontSize: "0.85rem", color: "var(--color-muted)", lineHeight: 1.6 }}>
-                {selectedCert.highlights.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </div>
-
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "var(--sp-3)" }}>
-              <span style={{ fontSize: "0.8rem", color: "var(--color-link)", fontWeight: 600 }}>
-                Audited annually · Valid through {selectedCert.validTill}
-              </span>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => {
-                  alert(`Certificate docket #${selectedCert.licenceNumber} request logged. Formal PDF verification copy is dispatched on request.`);
-                  setSelectedCert(null);
-                }}
-              >
-                Request Certificate PDF
-              </Button>
-            </div>
           </div>
-        </Modal>
-      )}
-    </>
+          <div className="sust-band__actions">
+            <Button as={Link} to={ROUTES.contact} variant="primary">
+              Contact the studio
+            </Button>
+            <Button as={Link} to={ROUTES.bulkOrders} variant="outline-light">
+              Bulk &amp; custom orders
+            </Button>
+          </div>
+        </Container>
+      </section>
+    </div>
   );
 }

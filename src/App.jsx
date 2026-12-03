@@ -2,11 +2,11 @@
  * App — route table for the whole site.
  *
  * Every path in src/constants/routes.js is wired here. Dev 1 owns Layout,
- * Home, About, Contact and /design-system; Dev 2 owns Shop, Collections and
+ * Home, About, Contact, Bulk & custom orders, FAQ, Shipping & returns,
+ * Sustainability and /design-system; Dev 2 owns Shop, Collections and
  * Product detail; Dev 3 owns Cart, Checkout, Login, Account, Wishlist and
- * Orders; the remaining routes render <ComingSoon /> so navigation never 404s
- * while those PRs land. Replace the element for a path as each page ships —
- * do not add a second router.
+ * Orders. Replace the element for a path as each page ships — do not add a
+ * second router.
  */
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
@@ -25,7 +25,6 @@ import Home from "./pages/Home.jsx";
 import About from "./pages/About.jsx";
 import Contact from "./pages/Contact.jsx";
 import DesignSystem from "./pages/DesignSystem.jsx";
-import ComingSoon from "./pages/ComingSoon.jsx";
 import NotFound from "./pages/NotFound.jsx";
 
 // Shop side (Dev 2) — code-split so the catalogue data only loads with these pages.
@@ -34,7 +33,7 @@ const Collections = lazy(() => import("./pages/Collections.jsx"));
 const ProductDetail = lazy(() => import("./pages/ProductDetail.jsx"));
 const Compare = lazy(() => import("./pages/Compare.jsx"));
 
-// Content pages (Dev 5) — long-form editorial, split out of the home chunk.
+// Content pages — long-form editorial, split out of the home chunk.
 const Journal = lazy(() => import("./pages/Journal.jsx"));
 const JournalPost = lazy(() => import("./pages/JournalPost.jsx"));
 const Lookbook = lazy(() => import("./pages/Lookbook.jsx"));
@@ -45,6 +44,10 @@ const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard.jsx"));
 const AdminProducts = lazy(() => import("./pages/admin/AdminProducts.jsx"));
 const AdminCollections = lazy(() => import("./pages/admin/AdminCollections.jsx"));
 const AdminJournal = lazy(() => import("./pages/admin/AdminJournal.jsx"));
+
+// Help & trade pages (Dev 1) — policy copy and the enquiry form.
+const BulkOrders = lazy(() => import("./pages/BulkOrders.jsx"));
+const HelpCentre = lazy(() => import("./pages/HelpCentre.jsx"));
 
 // Account side (Dev 3) — nothing here is needed until a shopper signs in.
 const LoginPage = lazy(() => import("./pages/Login.jsx"));
@@ -97,6 +100,15 @@ export default function App() {
                   <Route path={ROUTES.contact} element={<Contact />} />
                   <Route path={ROUTES.designSystem} element={<DesignSystem />} />
 
+                  {/* Help & trade (Dev 1) */}
+                  <Route path={ROUTES.bulkOrders} element={withLoading(<BulkOrders />)} />
+                  <Route path={ROUTES.faq} element={withLoading(<HelpCentre />)} />
+                  {/* Old standalone page: keep the URL alive, land on shipping. */}
+                  <Route
+                    path={ROUTES.shippingReturns}
+                    element={<Navigate to={`${ROUTES.faq}#shipping`} replace />}
+                  />
+
                   {/* Shop side (Dev 2) */}
                   <Route path={ROUTES.shop} element={withLoading(<Shop />)} />
                   <Route path={ROUTES.collections} element={withLoading(<Collections />)} />
@@ -112,10 +124,7 @@ export default function App() {
                   <Route path={ROUTES.wishlist} element={withLoading(<ProtectedRoute><WishlistPage /></ProtectedRoute>)} />
                   <Route path={ROUTES.orders} element={withLoading(<ProtectedRoute><OrdersPage /></ProtectedRoute>)} />
 
-                  {/* Placeholders — each owned by another developer */}
-                  <Route path={ROUTES.bulkOrders} element={<ComingSoon title="Bulk & custom orders" owner="Dev 5" />} />
-                  <Route path={ROUTES.faq} element={<ComingSoon title="FAQ" owner="Dev 5" />} />
-                  <Route path={ROUTES.shippingReturns} element={<ComingSoon title="Shipping & returns" owner="Dev 5" />} />
+                  {/* Content pages */}
                   <Route path={ROUTES.sustainability} element={withLoading(<Sustainability />)} />
                   <Route path={ROUTES.lookbook} element={withLoading(<Lookbook />)} />
                   <Route path={ROUTES.journal} element={withLoading(<Journal />)} />

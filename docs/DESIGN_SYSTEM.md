@@ -45,33 +45,39 @@ Shared page furniture goes in `components/layout`, a block used by one page goes
 
 ## 2. Colour tokens
 
-Defined once in `src/styles/globals.css` `:root`.
+Defined once in `src/styles/globals.css` `:root`. Four brand colours carry the whole theme; every other value is a tint or shade of these, usually built with `color-mix()`.
 
 | Token | Hex | Where |
 |---|---|---|
-| `--color-text` | `#3F3A38` | Beaver Gray — body, headings, dark bands |
-| `--color-primary` | `#C8421F` | Burnt Orange — primary CTAs, active underline |
-| `--color-primary-hover` | `#A93617` | Derived hover |
-| `--color-accent` | `#C08F4A` | Tan — labels, stars, dividers, icons |
-| `--color-tag` | `#EE8F80` | Light Coral — tags/badges (dark text only) |
-| `--color-bg` | `#F0EBE3` | Mocha — page background |
-| `--color-surface` | `#FFFFFF` | Cards, form cards |
-| `--color-border` | `#E2D9CC` | Soft beige hairline |
-| `--color-link` | `#5C9FAE` | Turquoise — links, large/bold text only |
-| `--color-link-hover` | `#47808E` | Darker turquoise — body-size links (AA on Mocha) |
-| `--color-muted` | `#6E6560` | Secondary text |
-| `--color-chrome` | `#3F3A38` | **Navbar + Footer — both use this one token** |
-| `--color-success` | `#4C7A5A` | Success states |
-| `--color-error` | `#B23A1E` | Form errors |
+| `--color-text` | `#3E2D22` | Espresso Brown — body copy |
+| `--color-heading` | `#460707` | Velvet Crimson — h1–h4 |
+| `--color-primary` | `#5F2219` | Romance Red — primary CTAs, active states |
+| `--color-primary-hover` | `#460707` | Velvet Crimson — primary hover |
+| `--color-accent` | `#5F2219` | Romance Red — labels, stars, dividers, icons |
+| `--color-tag` | `#E0A392` | Romance tint — tag/chip backgrounds (dark text only) |
+| `--color-bg` | `#D7CBB6` | Champagne Silk — page canvas |
+| `--color-surface` | `#F3EDE2` | Champagne lifted — cards, forms, panels |
+| `--color-border` | `#C4B49B` | Champagne deepened — hairlines |
+| `--color-link` | `#5F2219` | Romance Red — links, info |
+| `--color-link-hover` | `#460707` | Velvet Crimson — link hover |
+| `--color-muted` | `#5A4638` | Espresso lightened — secondary text |
+| `--color-chrome` | `#460707` | **Navbar + Footer — both use this one token** |
+| `--color-success` | `#35603F` | Success states |
+| `--color-error` | `#A03018` | Form errors |
 
-### Accessibility — changes made and why
+**Surface rule:** every page sits on a fixed dark velvet-cushion artwork (`body::before`, `/bg-velvet.jpg`). Long copy, forms and cards go on an opaque `--color-surface` / `--color-bg` panel; on the artwork and the crimson bands, text is champagne, surface or `--color-tag` only.
 
-Contrast was checked for every text/background pair the system ships. Two adjustments were needed; both are documented here so nobody "fixes" them back:
+### Accessibility — measured pairs
 
-1. **Body-size links use a darker turquoise.** Turquoise `#5C9FAE` on Mocha `#F0EBE3` is ≈2.6:1 — it fails AA for body text. `--color-link-hover` `#47808E` (≈3.7:1, AA for large text) is used for in-copy links, and **all** links are underlined on hover (`.btn-link` and the global `a:hover` rule) so colour is never the only signal. `--color-link` stays available for large/bold text and secondary buttons (white on turquoise ≈3.1:1, acceptable for 18px+ bold).
-2. **Light Coral tags always use dark text.** `#3F3A38` on `#EE8F80` is 4.7:1 (AA). White on Coral would be 2.2:1 — never do that.
+Every text/background pair the system ships was checked with WCAG relative luminance:
 
-Other checked pairs: Beaver Gray on Mocha 9.4:1; white on Burnt Orange 4.9:1; Mocha on Chrome 9.4:1; Tan labels are only ever used at 12–13px **bold uppercase** on Mocha or Chrome.
+- Espresso on champagne **8.18:1**; espresso on surface **11.24:1**; muted on champagne **5.54:1**; muted on surface **7.61:1** — all AA for body text.
+- Champagne on chrome **10.13:1**; surface on chrome **13.93:1**; romance on champagne **7.58:1** — headings, dark bands and links.
+- White on Romance Red **12.14:1** — primary button text.
+- Espresso on the tag tint **6.13:1** — tag chips always use body text, never white.
+- `--color-tag` on champagne is **1.33:1**: never use it as text or an icon on the page canvas. It is a background tint only.
+
+Two rules follow from this and should not be "fixed" back: **links stay underline-on-hover** so colour is never the only signal, and **the tag tint is background-only with dark text**.
 
 ## 3. Typography
 
@@ -90,7 +96,7 @@ Fonts load from Google Fonts in `index.html` with `display=swap` (preconnect inc
 ## 4. Layout tokens
 
 - Container `.container`: max-width `--maxw` (1200px), 16px mobile gutter (`--sp-4`), 32px from 768px (`--sp-6`).
-- Section padding `.section`: 64px mobile, 96px from 1024px. `.section--tight` = 40/56px. `.section--alt` = white background.
+- Section padding `.section`: 64px mobile, 96px from 1024px. `.section--tight` = 40/56px. `.section--alt` = surface background.
 - Radii: `--radius-sm` 8 (inputs) · `--radius` 12 (cards) · `--radius-md` 16 (tiles) · `--radius-lg` 24 (feature/form cards) · `--radius-pill`.
 - Shadows: `--shadow` resting, `--shadow-lg` hover/floating.
 - Breakpoints, mobile-first: **640 / 768 / 1024 / 1280**.
@@ -101,11 +107,11 @@ Fonts load from Google Fonts in `index.html` with `display=swap` (preconnect inc
 | Component | Variants / props | Notes |
 |---|---|---|
 | `<Button />` | `primary` `secondary` `outline` `outline-light` `ghost` `link`; `size sm/md/lg`; `loading`; `disabled`; `block`; `arrow`; `ripple`; `as={Link}` | Ripple animates from the click point; arrows slide on hover |
-| `<Tag />` | `tone coral/tan/orange/outline/eco` | Coral + eco use dark text |
+| `<Tag />` | `tone coral/tan/orange/outline/eco` | Tone names are legacy; all map to theme tokens. `tag` and `eco` use dark text |
 | `<SectionHeading />` | `label`, `title`, `subtitle`, `align`, `as` | Pass `id` and use it in the section's `aria-labelledby` |
 | `<Card />` | `radius 12/16/24`, `padded`, `tilt`, `spotlight` | `tilt` caps at 8° and is off on touch |
-| `<Input /> <Select /> <Textarea />` | `id`, `label`, `error`, `hint`, `optional` | Tan focus ring, red border + `role="alert"` message |
-| `<Rating />` | `value`, `count`, `size`, `showValue` | Tan stars, `aria-label`ed |
+| `<Input /> <Select /> <Textarea />` | `id`, `label`, `error`, `hint`, `optional` | Romance Red focus ring, red border + `role="alert"` message |
+| `<Rating />` | `value`, `count`, `size`, `showValue` | Romance Red stars, `aria-label`ed |
 | `<IconButton />` | `label` (required), `tone light/dark/ghost`, `magnetic` | 44×44 minimum tap target |
 | `<Overlay /> <Modal /> <Drawer />` | `open`, `onClose`, `label`, `position` | Focus trap, Esc, scroll lock, focus restore |
 
@@ -146,10 +152,10 @@ One animation library is used: **framer-motion**, and only by `<Reveal />` (scro
 - Mark images `loading="lazy"` (except the hero) with `width`/`height` or an `aspect-ratio` so nothing shifts.
 
 **Don't**
-- ❌ Hardcode `#C8421F` or any hex — use `var(--color-primary)`.
-- ❌ Use `#3F3A38` directly for the navbar or footer — use `var(--color-chrome)` so they can never drift.
+- ❌ Hardcode `#5F2219` or any hex — use `var(--color-primary)`.
+- ❌ Use `#460707` directly for the navbar or footer — use `var(--color-chrome)` so they can never drift.
 - ❌ Add a third font family or a second animation library.
-- ❌ Use white text on Light Coral, or Turquoise for body-size text.
+- ❌ Use `--color-tag` as text or an icon on champagne (1.33:1), or white text on the tag tint.
 - ❌ Link with raw `<a href="/shop">` — use `<Link to={ROUTES.shop}>`.
 - ❌ Build one of Dev 1's pages again: home, about, contact, navbar, footer, design system.
 
