@@ -21,6 +21,7 @@ export default function Lookbook() {
   const [selectedRoom, setSelectedRoom] = useState("All Rooms");
   const [selectedStyle, setSelectedStyle] = useState("All Styles");
   const [activeLook, setActiveLook] = useState(null);
+  const [activeHotspot, setActiveHotspot] = useState(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [addedItemSlug, setAddedItemSlug] = useState(null);
 
@@ -44,6 +45,16 @@ export default function Lookbook() {
     addItem(product, 1);
     setAddedItemSlug(product.slug);
     setTimeout(() => setAddedItemSlug(null), 1800);
+  };
+
+  const openLookWithHotspot = (look, hotspot = null) => {
+    setActiveHotspot(hotspot);
+    setActiveLook(look);
+  };
+
+  const closeModal = () => {
+    setActiveLook(null);
+    setActiveHotspot(null);
   };
 
   return (
@@ -132,7 +143,7 @@ export default function Lookbook() {
                     <button
                       type="button"
                       className="lb-card__trigger"
-                      onClick={() => setActiveLook(look)}
+                      onClick={() => openLookWithHotspot(look, null)}
                       aria-label={`View ${look.title}`}
                     >
                       <img
@@ -153,7 +164,7 @@ export default function Lookbook() {
                           title={spot.label}
                           onClick={(e) => {
                             e.stopPropagation();
-                            setActiveLook(look);
+                            openLookWithHotspot(look, spot);
                           }}
                         >
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -241,7 +252,8 @@ export default function Lookbook() {
       <LookbookRoomModal
         look={activeLook}
         isOpen={Boolean(activeLook)}
-        onClose={() => setActiveLook(null)}
+        initialHotspot={activeHotspot}
+        onClose={closeModal}
       />
     </div>
   );
