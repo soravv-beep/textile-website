@@ -1,4 +1,3 @@
-
 import dotenv from "dotenv";
 
 dotenv.config();
@@ -35,42 +34,52 @@ const seedProducts = async () => {
         continue;
       }
 
-      // Unique SKU for every catalogue product
+      // Product data
       const productData = {
-        catalogId: String(item.id),
+        catalogId: Number(item.id),
         sku: item.sku || `WH-${item.id}`,
 
         name: item.name,
         slug: item.slug,
 
         description: item.description || "",
+        shortDescription: item.shortDescription || "",
+
         price: item.price,
-        oldPrice: item.oldPrice,
-        rating: item.rating,
-        reviews: item.reviews,
-        badge: item.badge,
+        oldPrice: item.oldPrice ?? null,
+        compareAtPrice: item.compareAtPrice ?? null,
+
+        rating: item.rating || 0,
+        reviews: item.reviews || 0,
+        badge: item.badge || "",
 
         category: category._id,
 
-        image: item.image,
-        altImage: item.altImage,
-        imageKind: item.imageKind,
+        image: item.image || "",
+        altImage: item.altImage || "",
+        imageKind: item.imageKind || "",
+        images: item.images || [],
 
-        material: item.material,
-        color: item.color,
-        sizes: item.sizes,
-        sizePrices: item.sizePrices,
+        material: item.material || "",
+        color: item.color || "",
+        colors: item.colors || [],
+        sizes: item.sizes || [],
+        sizePrices: item.sizePrices || {},
 
-        sizeClass: item.sizeClass,
-        productType: item.productType,
-        style: item.style,
-        dmc: item.dmc,
-        fabric: item.fabric,
+        sizeClass: item.sizeClass || "",
+        productType: item.productType || "",
+        style: item.style || "",
+        dmc: item.dmc || "",
+        fabric: item.fabric || {},
 
+        // Demo inventory for cart testing
+        stock: 10,
+
+        featured: item.featured || false,
         status: "active",
       };
 
-      // Insert new product or update matching slug
+      // Insert or update product
       await Product.findOneAndUpdate(
         { slug: item.slug },
         { $set: productData },
@@ -93,7 +102,6 @@ const seedProducts = async () => {
     console.log("--------------------------------");
 
     process.exit(0);
-
   } catch (error) {
     console.error("Seeding error:", error);
     process.exit(1);
