@@ -2,6 +2,7 @@ import express from "express";
 import dotenv from "dotenv";
 import cors from "cors";
 import connectDB from "./config/db.js";
+
 import authRoutes from "./routes/authRoutes.js";
 import productRoutes from "./routes/productRoutes.js";
 import collectionRoutes from "./routes/collectionRoutes.js";
@@ -12,6 +13,8 @@ import orderRoutes from "./routes/orderRoutes.js";
 import addressRoutes from "./routes/addressRoutes.js";
 import bulkEnquiryRoutes from "./routes/bulkEnquiryRoutes.js";
 import contactEnquiryRoutes from "./routes/contactEnquiryRoutes.js";
+import journalRoutes from "./routes/journalRoutes.js";
+import dashboardRoutes from "./routes/dashboardRoutes.js";
 
 dotenv.config();
 
@@ -33,6 +36,8 @@ app.use("/api/orders", orderRoutes);
 app.use("/api/addresses", addressRoutes);
 app.use("/api/bulk-enquiry", bulkEnquiryRoutes);
 app.use("/api/contact-enquiry", contactEnquiryRoutes);
+app.use("/api/journal", journalRoutes);
+app.use("/api/admin/dashboard", dashboardRoutes);
 
 // Home Route
 app.get("/", (req, res) => {
