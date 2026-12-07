@@ -17,18 +17,15 @@ export default function JournalPost() {
   const { slug } = useParams();
   const [copiedLink, setCopiedLink] = useState(false);
 
-  // Find current post by slug, defaulting to the first one if route doesn't match
   const currentIndex = useMemo(() => {
     const idx = JOURNAL_POSTS.findIndex((p) => p.slug === slug);
     return idx !== -1 ? idx : 0;
   }, [slug]);
 
   const post = JOURNAL_POSTS[currentIndex];
-
   const prevPost = currentIndex > 0 ? JOURNAL_POSTS[currentIndex - 1] : null;
   const nextPost = currentIndex < JOURNAL_POSTS.length - 1 ? JOURNAL_POSTS[currentIndex + 1] : null;
 
-  // Transform real product (from catalog.js) to ProductCard format
   const adaptProductForCard = (product) => ({
     id: String(product.id),
     slug: product.slug,
@@ -36,7 +33,7 @@ export default function JournalPost() {
     images: [product.image, product.altImage].filter(Boolean),
     price: product.price,
     compareAtPrice: product.oldPrice,
-    saleEndsAt: undefined, // No rolling countdown - use real sale data
+    saleEndsAt: undefined,
     badge: product.badge ? { label: product.badge } : undefined,
     ecoLabel: product.fabric?.material === "Wool" ? "Handloom" : product.fabric?.material === "Linen" ? "GOTS Certified" : "Handcrafted",
     meta: `${product.sizes?.[0] || ""} · ${product.material}`.trim(),
@@ -46,24 +43,14 @@ export default function JournalPost() {
     reviewCount: product.reviews,
   });
 
-  // Map mock product IDs to real product IDs from catalog.js
   const mockToRealProductMap = useMemo(() => ({
-    "wh-001": 1,    // Bhujodi Terracotta Rug → Jaipur Handwoven Cotton Rug
-    "wh-002": 19,   // Coral Loom Cushion Set → Terracotta Cotton Cushion Cover
-    "wh-003": 9,    // Mocha Handloom Throw → Himalayan Wool Throw
-    "wh-004": 4,    // Turquoise Ribbed Bath Mat → Dhurrie Bath Mat
-    "wh-005": 16,   // Kannur Midnight Rug → Charcoal Wool Area Rug
-    "wh-006": 5,    // Bhadohi Sage Table Linen → Sanganeri Table Runner
-    "wh-007": 22,   // Coral Loom Coverlet → Turquoise Cotton Summer Throw
-    "wh-008": 25,   // Panipat Ivory Bath Set → White Cotton Loop Bath Mat
+    "wh-001": 1, "wh-002": 19, "wh-003": 9, "wh-004": 4,
+    "wh-005": 16, "wh-006": 5, "wh-007": 22, "wh-008": 25,
   }), []);
 
-  // Linked related products - use real products from catalog, adapted for ProductCard
   const relatedProducts = useMemo(() => {
     if (!post?.productIds?.length) return products.slice(0, 3).map(adaptProductForCard);
-    const realIds = post.productIds
-      .map((mockId) => mockToRealProductMap[mockId])
-      .filter(Boolean);
+    const realIds = post.productIds.map((mockId) => mockToRealProductMap[mockId]).filter(Boolean);
     const productMap = new Map(products.map((p) => [p.id, p]));
     const matched = realIds.map((id) => productMap.get(id)).filter(Boolean);
     return matched.length ? matched.map(adaptProductForCard) : products.slice(0, 3).map(adaptProductForCard);
@@ -85,10 +72,7 @@ export default function JournalPost() {
       <Container>
         <div style={{ textAlign: "center", padding: "96px var(--sp-4)" }}>
           <h1>Story not found</h1>
-          <p>The craft story you are looking for does not exist or has moved.</p>
-          <Button as={Link} to={ROUTES.journal} variant="primary">
-            Return to Journal
-          </Button>
+          <Button as={Link} to={ROUTES.journal} variant="primary">Return to Journal</Button>
         </div>
       </Container>
     );
@@ -102,236 +86,253 @@ export default function JournalPost() {
         image={post.cover}
       />
 
-      {/* 1. Post Header */}
-      <header className="post-header">
-        <Container>
-          <div className="post-header__inner">
-            {/* Breadcrumb */}
-            <nav className="post-header__breadcrumb" aria-label="Breadcrumb">
-              <Link to={ROUTES.home}>Home</Link>
-              <span>/</span>
-              <Link to={ROUTES.journal}>Journal</Link>
-              <span>/</span>
-              <span style={{ color: "var(--color-text)" }}>{post.category}</span>
-            </nav>
+      <div className="post-page-wrap">
 
-            <div style={{ marginBottom: "var(--sp-3)" }}>
-              <Tag tone="coral">{post.category}</Tag>
-            </div>
-
-            <h1 className="post-header__title">{post.title}</h1>
-            <p className="post-header__lead">{post.excerpt}</p>
-
-            {/* Author + Share strip */}
-            <div className="post-header__meta-strip">
-              <div className="jn-author-pill">
-                <img
-                  src={post.author.avatar}
-                  alt={post.author.name}
-                  className="jn-author-pill__avatar"
-                />
-                <div>
-                  <div className="jn-author-pill__name">{post.author.name}</div>
-                  <div className="jn-author-pill__sub">
-                    {post.author.role} · {post.date} · {post.readMinutes} min read
-                  </div>
-                </div>
-              </div>
-
-              {/* Share buttons */}
-              <div className="post-share-row">
-                <button
-                  type="button"
-                  className="post-share-btn"
-                  onClick={handleWhatsAppShare}
-                  aria-label="Share story on WhatsApp"
-                >
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                    <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
-                  </svg>
-                  Share
-                </button>
-                <button
-                  type="button"
-                  className="post-share-btn"
-                  onClick={handleCopy}
-                  aria-label="Copy story link"
-                >
-                  {copiedLink ? "✓ Copied" : "Copy Link"}
-                </button>
-              </div>
-            </div>
-          </div>
-        </Container>
-      </header>
-
-      {/* 2. Hero Cover Image */}
-      <div className="container">
-        <div className="post-hero-image-wrap">
+        {/* ══════════════════════════════════════
+            EDITORIAL HERO — full-width burgundy
+            with textile image + title overlay
+        ══════════════════════════════════════ */}
+        <div className="post-hero-banner">
+          {/* Background: post cover image */}
           <img
             src={post.cover}
             alt={post.alt}
-            className="post-hero-image"
+            className="post-hero-banner__bg"
           />
-          <div className="post-hero-caption">{post.alt}</div>
+          {/* Deep burgundy overlay for readability */}
+          <div className="post-hero-banner__overlay" />
+
+          {/* Gold leaf ornament — right side */}
+          <svg className="post-hero-banner__ornament" aria-hidden="true" viewBox="0 0 120 220" fill="none">
+            <path d="M60 210 C60 210 10 155 10 95 C10 45 32 10 60 10 C88 10 110 45 110 95 C110 155 60 210 60 210Z" fill="rgba(192,143,74,0.15)"/>
+            <path d="M60 210 L60 10" stroke="rgba(192,143,74,0.3)" strokeWidth="1.5"/>
+            <path d="M60 50 C38 62 18 78 10 95" stroke="rgba(192,143,74,0.2)" strokeWidth="1"/>
+            <path d="M60 85 C40 95 24 108 15 122" stroke="rgba(192,143,74,0.18)" strokeWidth="1"/>
+            <path d="M60 50 C82 62 102 78 110 95" stroke="rgba(192,143,74,0.2)" strokeWidth="1"/>
+            <path d="M60 85 C80 95 96 108 105 122" stroke="rgba(192,143,74,0.18)" strokeWidth="1"/>
+          </svg>
+
+          {/* Content */}
+          <Container>
+            <div className="post-hero-banner__inner">
+              {/* Breadcrumb */}
+              <nav className="post-hero-banner__breadcrumb" aria-label="Breadcrumb">
+                <Link to={ROUTES.home}>Home</Link>
+                <span aria-hidden="true">›</span>
+                <Link to={ROUTES.journal}>Journal</Link>
+                <span aria-hidden="true">›</span>
+                <span>{post.category}</span>
+              </nav>
+
+              {/* Category badge */}
+              <div className="post-hero-banner__badge-row">
+                <Tag tone="coral">{post.category}</Tag>
+                <span className="post-hero-banner__read-time">
+                  {post.readMinutes} min read
+                </span>
+              </div>
+
+              {/* Title */}
+              <h1 className="post-hero-banner__title">{post.title}</h1>
+
+              {/* Excerpt */}
+              <p className="post-hero-banner__excerpt">{post.excerpt}</p>
+
+              {/* Author strip */}
+              <div className="post-hero-banner__author">
+                <div className="post-author-ring">
+                  <img
+                    src={post.author.avatar}
+                    alt={post.author.name}
+                    className="post-author-ring__img"
+                  />
+                </div>
+                <div className="post-author-ring__info">
+                  <span className="post-author-ring__name">{post.author.name}</span>
+                  <span className="post-author-ring__meta">
+                    {post.author.role} &nbsp;·&nbsp; {post.date}
+                  </span>
+                </div>
+
+                {/* Share buttons */}
+                <div className="post-hero-banner__share">
+                  <button type="button" className="post-share-btn" onClick={handleWhatsAppShare} aria-label="Share on WhatsApp">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+                      <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z"/>
+                    </svg>
+                    Share
+                  </button>
+                  <button type="button" className="post-share-btn" onClick={handleCopy} aria-label="Copy link">
+                    {copiedLink ? "✓ Copied" : "Copy Link"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </Container>
         </div>
-      </div>
 
-      {/* 3. Article Content Layout */}
-      <Container>
-        <div className="post-layout">
-          {/* Sticky Table of Contents Sidebar */}
-          {post.toc && post.toc.length > 0 && (
-            <aside aria-label="Table of contents">
-              <div className="post-toc">
-                <div className="post-toc__title">In This Story</div>
-                <ul className="post-toc__list">
-                  {post.toc.map((item) => (
-                    <li key={item.id} className="post-toc__item">
-                      <a href={`#${item.id}`} className="post-toc__link">
-                        {item.title}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </aside>
-          )}
+        {/* ══════════════════════════════════════
+            ARTICLE CONTENT — cream surface
+        ══════════════════════════════════════ */}
+        <div className="post-content-wrap">
+          <Container>
+            <div className="post-layout">
 
-          {/* Main Article Body */}
-          <main className="post-body">
-            {post.sections?.map((section) => (
-              <section key={section.id} id={section.id}>
-                <h2>{section.heading}</h2>
-
-                {section.paragraphs.map((p, pIdx) => (
-                  <p key={pIdx}>{p}</p>
-                ))}
-
-                {/* Inline Quote */}
-                {section.quote && (
-                  <blockquote className="post-quote">
-                    <p className="post-quote__text">“{section.quote}”</p>
-                    {section.quoteAuthor && (
-                      <cite className="post-quote__author">— {section.quoteAuthor}</cite>
-                    )}
-                  </blockquote>
-                )}
-
-                {/* Inline Image */}
-                {section.image && (
-                  <div style={{ margin: "var(--sp-6) 0", borderRadius: "var(--radius)", overflow: "hidden", boxShadow: "var(--shadow)" }}>
-                    <img
-                      src={section.image}
-                      alt={section.imageCaption || section.heading}
-                      style={{ width: "100%", height: "auto" }}
-                      loading="lazy"
-                    />
-                    {section.imageCaption && (
-                      <div className="post-hero-caption">{section.imageCaption}</div>
-                    )}
-                  </div>
-                )}
-              </section>
-            ))}
-
-            {/* Inline DMC Color Palette Swatches */}
-            <div className="post-swatches-box">
-              <div className="post-swatches-box__head">
-                <h3 className="post-swatches-box__title">Heritage DMC Colour Palette</h3>
-                <Tag tone="tan">Craft Standard</Tag>
-              </div>
-              <p style={{ fontSize: "0.88rem", color: "var(--color-muted)", margin: "0 0 var(--sp-4)" }}>
-                Our natural dyeing vats calibrate yarn skeins against these six foundational hues:
-              </p>
-              <div className="post-swatches-grid">
-                {(post.swatches || JOURNAL_SWATCHES).map((swatch) => (
-                  <div key={swatch.code} className="post-swatch-item">
-                    <div
-                      className="post-swatch-chip"
-                      style={{ backgroundColor: swatch.hex }}
-                    />
-                    <div className="post-swatch-meta">
-                      <span className="post-swatch-code">{swatch.code}</span>
-                      <span className="post-swatch-name">{swatch.name}</span>
+              {/* ── TOC Sidebar ── */}
+              {post.toc && post.toc.length > 0 && (
+                <aside className="post-toc-aside" aria-label="Table of contents">
+                  <div className="post-toc">
+                    <div className="post-toc__eyebrow">In This Story</div>
+                    <ul className="post-toc__list">
+                      {post.toc.map((item) => (
+                        <li key={item.id} className="post-toc__item">
+                          <a href={`#${item.id}`} className="post-toc__link">
+                            <span className="post-toc__dot" aria-hidden="true"/>
+                            {item.title}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                    {/* Decorative textile pattern at bottom of TOC */}
+                    <div className="post-toc__footer">
+                      <img src="/craft-story-carpets.jpg" alt="" aria-hidden="true" className="post-toc__footer-img"/>
+                      <div className="post-toc__footer-label">Explore Our Colour Stories</div>
+                      <Link to={ROUTES.shop} className="post-toc__footer-link">Browse Collection →</Link>
                     </div>
                   </div>
+                </aside>
+              )}
+
+              {/* ── Article Body ── */}
+              <main className="post-body">
+                {post.sections?.map((section) => (
+                  <section key={section.id} id={section.id} className="post-section">
+                    <h2 className="post-section__heading">{section.heading}</h2>
+
+                    {section.paragraphs.map((p, pIdx) => (
+                      <p key={pIdx} className="post-section__para">{p}</p>
+                    ))}
+
+                    {section.quote && (
+                      <blockquote className="post-quote">
+                        <span className="post-quote__mark" aria-hidden="true">"</span>
+                        <p className="post-quote__text">{section.quote}</p>
+                        {section.quoteAuthor && (
+                          <cite className="post-quote__author">— {section.quoteAuthor}</cite>
+                        )}
+                      </blockquote>
+                    )}
+
+                    {section.image && (
+                      <figure className="post-figure">
+                        <img
+                          src={section.image}
+                          alt={section.imageCaption || section.heading}
+                          className="post-figure__img"
+                          loading="lazy"
+                        />
+                        {section.imageCaption && (
+                          <figcaption className="post-figure__caption">{section.imageCaption}</figcaption>
+                        )}
+                      </figure>
+                    )}
+                  </section>
                 ))}
-              </div>
-            </div>
 
-            {/* Author Bio Box */}
-            <div className="post-author-box">
-              <img
-                src={post.author.avatar}
-                alt={post.author.name}
-                className="post-author-box__avatar"
-              />
-              <div>
-                <h3 className="post-author-box__name">{post.author.name}</h3>
-                <div className="post-author-box__role">{post.author.role}</div>
-                <p className="post-author-box__bio">
-                  Leading textile research and artisan cluster collaborations at WovenHaat.
-                  Passionate about reviving indigenous pit-loom techniques and zero-chemical dye formulations.
-                </p>
-              </div>
-            </div>
+                {/* DMC Colour Palette */}
+                <div className="post-swatches-box">
+                  <div className="post-swatches-box__head">
+                    <h3 className="post-swatches-box__title">Heritage DMC Colour Palette</h3>
+                    <Tag tone="tan">Craft Standard</Tag>
+                  </div>
+                  <p className="post-swatches-box__sub">
+                    Our natural dyeing vats calibrate yarn skeins against these six foundational hues:
+                  </p>
+                  <div className="post-swatches-grid">
+                    {(post.swatches || JOURNAL_SWATCHES).map((swatch) => (
+                      <div key={swatch.code} className="post-swatch-item">
+                        <div className="post-swatch-chip" style={{ backgroundColor: swatch.hex }}/>
+                        <div className="post-swatch-meta">
+                          <span className="post-swatch-code">{swatch.code}</span>
+                          <span className="post-swatch-name">{swatch.name}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
 
-            {/* Prev / Next Story Links */}
-            <div className="post-nav">
-              {prevPost ? (
-                <Link to={journalPath(prevPost.slug)} className="post-nav-card">
-                  <span className="post-nav-card__label">← Previous Story</span>
-                  <div className="post-nav-card__title">{prevPost.title}</div>
-                </Link>
-              ) : <div />}
+                {/* Author Bio */}
+                <div className="post-author-box">
+                  <img src={post.author.avatar} alt={post.author.name} className="post-author-box__avatar"/>
+                  <div className="post-author-box__body">
+                    <div className="post-author-box__label">About the Author</div>
+                    <h3 className="post-author-box__name">{post.author.name}</h3>
+                    <div className="post-author-box__role">{post.author.role}</div>
+                    <p className="post-author-box__bio">
+                      Leading textile research and artisan cluster collaborations at WovenHaat.
+                      Passionate about reviving indigenous pit-loom techniques and zero-chemical dye formulations.
+                    </p>
+                  </div>
+                </div>
 
-              {nextPost ? (
-                <Link to={journalPath(nextPost.slug)} className="post-nav-card" style={{ textAlign: "right" }}>
-                  <span className="post-nav-card__label">Next Story →</span>
-                  <div className="post-nav-card__title">{nextPost.title}</div>
-                </Link>
-              ) : <div />}
+                {/* Prev / Next nav */}
+                <div className="post-nav">
+                  {prevPost ? (
+                    <Link to={journalPath(prevPost.slug)} className="post-nav-card post-nav-card--prev">
+                      <span className="post-nav-card__dir">← Previous Story</span>
+                      <span className="post-nav-card__title">{prevPost.title}</span>
+                    </Link>
+                  ) : <div />}
+                  {nextPost ? (
+                    <Link to={journalPath(nextPost.slug)} className="post-nav-card post-nav-card--next">
+                      <span className="post-nav-card__dir">Next Story →</span>
+                      <span className="post-nav-card__title">{nextPost.title}</span>
+                    </Link>
+                  ) : <div />}
+                </div>
+              </main>
+
             </div>
-          </main>
+          </Container>
         </div>
-      </Container>
 
-      {/* 4. "Shop The Story" Related Products */}
-      <section className="section section--alt" style={{ borderTop: "1px solid var(--color-border)" }}>
-        <Container>
-          <Reveal>
-            <SectionHeading
-              label="Shop The Story"
-              title="Handcrafted Pieces Featured Here"
-              subtitle="Every design mentioned in this article is woven by hand in our certified artisan clusters."
-            />
-          </Reveal>
-
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "var(--sp-6)" }}>
-            {relatedProducts.map((prod) => (
-              <ProductCard
-                key={prod.id}
-                id={prod.id}
-                slug={prod.slug}
-                name={prod.name}
-                images={prod.images}
-                price={prod.price}
-                compareAtPrice={prod.compareAtPrice}
-                saleEndsAt={prod.saleEndsAt}
-                badge={prod.badge}
-                ecoLabel={prod.ecoLabel}
-                meta={prod.meta}
-                inStock={prod.inStock}
-                isWishlisted={prod.isWishlisted}
+        {/* ══════════════════════════════════════
+            SHOP THE STORY
+        ══════════════════════════════════════ */}
+        <section className="post-shop-section">
+          <Container>
+            <Reveal>
+              <SectionHeading
+                label="Shop The Story"
+                title="Handcrafted Pieces Featured Here"
+                subtitle="Every design mentioned in this article is woven by hand in our certified artisan clusters."
               />
-            ))}
-          </div>
-        </Container>
-      </section>
+            </Reveal>
+            <div className="post-shop-grid">
+              {relatedProducts.map((prod) => (
+                <ProductCard
+                  key={prod.id}
+                  id={prod.id}
+                  slug={prod.slug}
+                  name={prod.name}
+                  images={prod.images}
+                  price={prod.price}
+                  compareAtPrice={prod.compareAtPrice}
+                  saleEndsAt={prod.saleEndsAt}
+                  badge={prod.badge}
+                  ecoLabel={prod.ecoLabel}
+                  meta={prod.meta}
+                  inStock={prod.inStock}
+                  isWishlisted={prod.isWishlisted}
+                />
+              ))}
+            </div>
+          </Container>
+        </section>
 
-      {/* 5. Newsletter Block */}
-      <Newsletter />
+        <Newsletter />
+
+      </div>{/* end post-page-wrap */}
     </>
   );
 }
