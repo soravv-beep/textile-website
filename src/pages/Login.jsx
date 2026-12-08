@@ -9,7 +9,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { ROUTES } from "../constants/routes.js";
 import PageMeta from "../components/PageMeta.jsx";
 
-import loginBg from "../assets/login-carpet.png";
+import loginBg from "../assets/login-bg.jpg";
 
 /* Textile fabric image — rolled carpet reference photograph */
 const TEXTILE_IMG = loginBg;
@@ -37,6 +37,10 @@ function GoogleIcon() {
   );
 }
 
+/* Basic email shape check — both forms set noValidate, so type="email"
+   never validates on its own and an address like "abc" would pass. */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 /* ── Sign In form ── */
 function SignInForm({ onSuccess }) {
   const { login, loading, error, clearError } = useAuth();
@@ -50,7 +54,8 @@ function SignInForm({ onSuccess }) {
     clearError();
     setFormErr("");
     if (!email || !password) { setFormErr("Please fill in all fields."); return; }
-    const { ok, error: err } = await login({ email, password });
+    if (!EMAIL_RE.test(email.trim())) { setFormErr("Enter a valid email address."); return; }
+    const { ok, error: err } = await login({ email: email.trim(), password });
     if (ok) onSuccess();
     else setFormErr(err || "Sign in failed. Please try again.");
   };
@@ -129,9 +134,10 @@ function RegisterForm({ onSuccess }) {
     clearError();
     setFormErr("");
     if (!name || !email || !password || !confirm) { setFormErr("All fields are required."); return; }
+    if (!EMAIL_RE.test(email.trim())) { setFormErr("Enter a valid email address."); return; }
     if (password !== confirm) { setFormErr("Passwords do not match."); return; }
     if (password.length < 8) { setFormErr("Password must be at least 8 characters."); return; }
-    const { ok, error: err } = await register({ name, email, password });
+    const { ok, error: err } = await register({ name: name.trim(), email: email.trim(), password });
     if (ok) onSuccess();
     else setFormErr(err || "Registration failed. Please try again.");
   };

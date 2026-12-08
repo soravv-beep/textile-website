@@ -9461,6 +9461,7 @@ body.nav-locked { overflow: hidden; }
   flex: 1;
   background: none;
   border: none;
+  font-family: inherit;
   border-bottom: 3px solid transparent;
   padding: var(--sp-3) 0;
   margin-bottom: -2px;
@@ -9496,7 +9497,7 @@ body.nav-locked { overflow: hidden; }
 .lp-field__pw-wrap .lp-field__input { padding-right: 3rem; }
 .lp-field__eye {
   position: absolute;
-  right: 1rem;
+  right: 0.5rem;
   top: 50%;
   transform: translateY(-50%);
   background: none;
@@ -9505,7 +9506,9 @@ body.nav-locked { overflow: hidden; }
   color: var(--color-muted);
   display: flex;
   align-items: center;
-  padding: 0;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.8125rem 0.5rem;
 }
 .lp-row { display: flex; justify-content: space-between; align-items: center; }
 .lp-remember { display: flex; align-items: center; gap: var(--sp-2); font-size: 0.85rem; color: var(--color-muted); cursor: pointer; }
@@ -9522,6 +9525,7 @@ body.nav-locked { overflow: hidden; }
   cursor: pointer;
   transition: background 0.2s, transform 0.15s;
   letter-spacing: 0.02em;
+  font-family: inherit;
 }
 .lp-submit:hover:not(:disabled) { background: #5f2219; transform: translateY(-1px); }
 .lp-submit:disabled { opacity: 0.6; cursor: not-allowed; }
@@ -9536,6 +9540,7 @@ body.nav-locked { overflow: hidden; }
   border-radius: var(--radius-sm);
   padding: 0.75rem;
   background: var(--color-surface);
+  font-family: inherit;
   font-size: 0.9rem;
   font-weight: 600;
   color: var(--color-text);
@@ -9544,7 +9549,7 @@ body.nav-locked { overflow: hidden; }
 }
 .lp-google:hover { border-color: #4285F4; box-shadow: 0 0 0 3px rgba(66,133,244,.1); }
 .lp-switch { text-align: center; font-size: 0.88rem; color: var(--color-muted); margin-top: var(--sp-4); }
-.lp-switch__btn { background: none; border: none; color: var(--color-primary); font-weight: 600; cursor: pointer; text-decoration: underline; font-size: inherit; }
+.lp-switch__btn { background: none; border: none; color: var(--color-primary); font-weight: 600; cursor: pointer; text-decoration: underline; font-size: inherit; font-family: inherit; }
 .lp-form-container { flex: 1; }
 
 /* ---------- ACCOUNT - /account, sidebar, profile, addresses, payment methods ---------- */
@@ -12977,6 +12982,15 @@ body.nav-locked { overflow: hidden; }
   --color-muted: var(--on-art-soft);
 }
 .lp-form-panel :is(.lp-forgot, .lp-tab.is-active, .lp-switch__btn) { color: var(--on-art-peach); }
+/* The active-tab underline comes from --color-primary, which on this maroon
+   panel is the same deep maroon — invisible, so the two tabs looked identical
+   and the form underneath appeared to swap on its own. */
+.lp-form-panel .lp-tab { color: var(--on-art-soft); opacity: 0.6; }
+.lp-form-panel .lp-tab.is-active {
+  color: var(--on-art-peach);
+  border-bottom-color: var(--on-art-peach);
+  opacity: 1;
+}
 /* white-surfaced controls keep dark ink */
 .lp-form-panel :is(.lp-field__input, .lp-google) { --color-text: #3e2d22; color: #3e2d22; }
 
