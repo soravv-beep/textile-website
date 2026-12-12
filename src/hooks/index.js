@@ -7,6 +7,7 @@
  * Every pointer-driven hook already bails out on touch devices and honours
  * prefers-reduced-motion through useMotionEnabled.
  */
+export { useCountUp } from "./useCountUp.js";
 export { useCountdown } from "./useCountdown.js";
 export { useMagnetic } from "./useMagnetic.js";
 export { useNavUnderline } from "./useNavUnderline.js";

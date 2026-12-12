@@ -15,6 +15,7 @@
 import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { MAIN_NAV, MEGA } from '../../data/navigation.js';
+import { CONTACT } from '../../constants/routes.js';
 import { CATEGORIES } from '../../data/collections.js';
 import { useCart } from '../../context/CartContext.jsx';
 import { useWishlist } from '../../context/WishlistContext.jsx';
@@ -126,6 +127,14 @@ export default function Navbar() {
     return () => {
       document.body.style.overflow = '';
     };
+  }, [drawer]);
+
+  // Move focus into the drawer when it opens so keyboard and screen-reader
+  // users are not left behind on the page underneath.
+  useEffect(() => {
+    if (!drawer) return;
+    const close = document.querySelector('.drawer .dhead button');
+    close?.focus();
   }, [drawer]);
 
   const openCategory = (slug) => {
@@ -538,6 +547,14 @@ export default function Navbar() {
             </ul>
 
             <div className="drawer-bottom">
+              <a href={CONTACT.whatsapp} target="_blank" rel="noopener noreferrer" onClick={go}>
+                WhatsApp us
+              </a>
+
+              <a href={CONTACT.phoneHref} onClick={go}>
+                {CONTACT.phoneDisplay}
+              </a>
+
               <Link to="/account" onClick={go}>
                 My Account
               </Link>

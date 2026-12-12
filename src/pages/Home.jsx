@@ -20,9 +20,7 @@ import PageMeta from "../components/PageMeta.jsx";
 import FlipProductCard from "../components/product/FlipProductCard.jsx";
 import Newsletter from "../components/sections/Newsletter.jsx";
 import Button from "../components/ui/Button.jsx";
-import Card from "../components/ui/Card.jsx";
 import Container from "../components/ui/Container.jsx";
-import Rating from "../components/ui/Rating.jsx";
 import SectionHeading from "../components/ui/SectionHeading.jsx";
 import Tag from "../components/ui/Tag.jsx";
 import Reveal from "../animations/Reveal.jsx";
@@ -37,7 +35,6 @@ import { products } from "../data/catalog.js";
 import { useShop } from "../context/shopContext.js";
 import { JOURNAL_POSTS, INSTAGRAM_POSTS } from "../data/journal.js";
 import { ROUTES, SOCIALS } from "../constants/routes.js";
-import { unsplash } from "../utils/images.js";
 
 /** The first four catalogue products flagged "Bestseller" (Shop catalogue, src/data/catalog.js). */
 const BESTSELLERS = products.filter((product) => product.badge === "Bestseller").slice(0, 4);
@@ -112,8 +109,10 @@ function BulkCta() {
           <span className="eyebrow">Retailers, designers & hotels</span>
           <h2 id="bulk-h">Bulk &amp; custom orders</h2>
           <p>
-            Custom sizes, DMC-matched colourways and volume pricing — with samples
-            before you commit and all the same OEKO-TEX, GOTS and GRS certifications as our retail products. this is a placeholder text for bulk and custom orders. Please contact us for more information.
+            Custom sizes, DMC-matched colourways and tiered volume pricing — with a
+            physical sample before you commit and the same OEKO-TEX, GOTS and GRS
+            certifications as our retail range. Minimum order 50 pieces; sampling in
+            7–10 days.
           </p>
           <div className="btn-group">
             <Button as={Link} to={ROUTES.bulkOrders} variant="primary" arrow>
@@ -139,7 +138,7 @@ function JournalTeaser() {
           label="From the journal"
           title="Slow craft, written down"
         />
-        <Reveal stagger={0.1} className="grid grid--3">
+        <Reveal stagger={0.1} className="grid grid--3 home-journal-rail">
           {JOURNAL_POSTS.map((post) => (
             <Link key={post.slug} to={post.to} className="preview-card" data-cursor="Read">
               <img

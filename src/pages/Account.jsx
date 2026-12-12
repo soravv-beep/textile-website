@@ -261,11 +261,22 @@ function calcAge(dob) {
   return age < 0 ? null : age;
 }
 
+/* ── Info-card icons ── */
+const IC = {
+  User: () => <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="7" r="4"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg>,
+  Calendar: () => <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>,
+  Clock: () => <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>,
+  Phone: () => <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.61 3.37 2 2 0 0 1 3.6 1h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.6a16 16 0 0 0 6 6l.96-.96a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>,
+  Mail: () => <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>,
+  Gender: () => <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="9" r="5"/><path d="M12 14v7M9 18h6"/></svg>,
+  Star: () => <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>,
+  MailSm: () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>,
+};
+
 function ProfileTab({ user, updateProfile }) {
   const [edit, setEdit] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  /* form state */
   const [f, setF] = useState({
     firstName: user?.firstName || (user?.name?.split(" ")[0] || ""),
     lastName:  user?.lastName  || (user?.name?.split(" ").slice(1).join(" ") || ""),
@@ -275,7 +286,6 @@ function ProfileTab({ user, updateProfile }) {
   });
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
 
-  /* sync if user object changes externally */
   useEffect(() => {
     if (!edit) {
       setF({
@@ -288,18 +298,17 @@ function ProfileTab({ user, updateProfile }) {
     }
   }, [user, edit]);
 
-  const age = calcAge(f.dob || user?.dob);
-
   const displayName = [
     user?.firstName || user?.name?.split(" ")[0] || "",
     user?.lastName  || user?.name?.split(" ").slice(1).join(" ") || "",
   ].filter(Boolean).join(" ") || user?.name || "—";
 
   const avatarInitials = displayName
-    .split(" ")
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() || "")
-    .join("") || "U";
+    .split(" ").slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() || "").join("") || "U";
+
+  const memberSince = user?.createdAt
+    ? new Date(user.createdAt).getFullYear() : null;
 
   const handleSave = async () => {
     setLoading(true);
@@ -327,136 +336,272 @@ function ProfileTab({ user, updateProfile }) {
     setEdit(false);
   };
 
-  return (
-    <div className="ac-panel">
-      <h2 className="ac-panel__title">Profile</h2>
+  /* ── View mode: formatted DOB ── */
+  const dobDisplay = user?.dob
+    ? new Date(user.dob).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+    : "—";
+  const ageDisplay = calcAge(user?.dob);
 
-      {/* ── Avatar + name hero ── */}
-      <div className="ac-profile-hero">
-        <div className="ac-profile-avatar">{avatarInitials}</div>
-        <div className="ac-profile-hero__info">
-          <p className="ac-profile-hero__name">{displayName}</p>
-          <p className="ac-profile-hero__email">{user?.email || "—"}</p>
-          {age !== null && (
-            <span className="ac-profile-hero__age">{age} years old</span>
+  return (
+    <div className="pf-root">
+
+      {/* ══════════════════════════════════════════
+          BANNER
+      ══════════════════════════════════════════ */}
+      <div className="pf-banner">
+        {/* Textile pattern overlay */}
+        <svg className="pf-banner__pattern" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <pattern id="pf-textile" x="0" y="0" width="40" height="40" patternUnits="userSpaceOnUse">
+              <path d="M0 20 Q10 0 20 20 Q30 40 40 20" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="1"/>
+              <path d="M0 0 Q10 20 20 0 Q30-20 40 0" fill="none" stroke="rgba(255,255,255,0.04)" strokeWidth="0.8"/>
+              <circle cx="20" cy="20" r="1.5" fill="rgba(196,160,100,0.18)"/>
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#pf-textile)"/>
+        </svg>
+
+        {/* Decorative right leaf */}
+        <svg className="pf-banner__leaf-right" aria-hidden="true" viewBox="0 0 120 180" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M60 170 C60 170 10 120 10 70 C10 30 35 5 60 5 C85 5 110 30 110 70 C110 120 60 170 60 170Z" fill="rgba(196,160,100,0.18)"/>
+          <path d="M60 170 L60 5" stroke="rgba(196,160,100,0.3)" strokeWidth="1.5"/>
+          <path d="M60 40 C40 50 20 60 10 70" stroke="rgba(196,160,100,0.25)" strokeWidth="1"/>
+          <path d="M60 60 C40 65 25 72 15 82" stroke="rgba(196,160,100,0.2)" strokeWidth="1"/>
+          <path d="M60 80 C42 83 30 90 22 100" stroke="rgba(196,160,100,0.18)" strokeWidth="1"/>
+          <path d="M60 40 C80 50 100 60 110 70" stroke="rgba(196,160,100,0.25)" strokeWidth="1"/>
+          <path d="M60 60 C78 65 93 72 103 82" stroke="rgba(196,160,100,0.2)" strokeWidth="1"/>
+          <path d="M60 80 C76 83 88 90 96 100" stroke="rgba(196,160,100,0.18)" strokeWidth="1"/>
+        </svg>
+
+        {/* Avatar */}
+        <div className="pf-avatar-ring">
+          {user?.avatar
+            ? <img src={user.avatar} alt={displayName} className="pf-avatar-img" />
+            : <div className="pf-avatar-initials">{avatarInitials}</div>
+          }
+        </div>
+
+        {/* Identity block */}
+        <div className="pf-banner__identity">
+          <h2 className="pf-banner__name">{displayName}</h2>
+          <p className="pf-banner__email">
+            <IC.MailSm />
+            {user?.email || "—"}
+          </p>
+          {memberSince && (
+            <span className="pf-member-badge">
+              <IC.Star /> Member Since {memberSince}
+            </span>
           )}
         </div>
+
+        {/* Edit button */}
         {!edit && (
-          <button className="ac-edit-btn" onClick={() => setEdit(true)} id="account-edit-btn">
+          <button className="pf-edit-btn" onClick={() => setEdit(true)} id="account-edit-btn">
             <Icons.Edit /> Edit Profile
           </button>
         )}
       </div>
 
-      {!edit ? (
-        /* ── View mode ── */
-        <div className="ac-profile-grid">
-          <div className="ac-detail-card">
-            <span className="ac-detail-card__label">First Name</span>
-            <span className="ac-detail-card__value">{user?.firstName || user?.name?.split(" ")[0] || "—"}</span>
-          </div>
-          <div className="ac-detail-card">
-            <span className="ac-detail-card__label">Last Name</span>
-            <span className="ac-detail-card__value">{user?.lastName || user?.name?.split(" ").slice(1).join(" ") || "—"}</span>
-          </div>
-          <div className="ac-detail-card">
-            <span className="ac-detail-card__label">Date of Birth</span>
-            <span className="ac-detail-card__value">
-              {user?.dob
-                ? new Date(user.dob).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })
-                : "—"}
-            </span>
-          </div>
-          <div className="ac-detail-card">
-            <span className="ac-detail-card__label">Age</span>
-            <span className="ac-detail-card__value">
-              {calcAge(user?.dob) !== null ? `${calcAge(user?.dob)} years` : "—"}
-            </span>
-          </div>
-          <div className="ac-detail-card">
-            <span className="ac-detail-card__label">Gender</span>
-            <span className="ac-detail-card__value" style={{ textTransform: "capitalize" }}>
-              {user?.gender || "—"}
-            </span>
-          </div>
-          <div className="ac-detail-card">
-            <span className="ac-detail-card__label">Mobile</span>
-            <span className="ac-detail-card__value">{user?.phone || "—"}</span>
-          </div>
-          <div className="ac-detail-card ac-detail-card--full">
-            <span className="ac-detail-card__label">Email</span>
-            <span className="ac-detail-card__value">{user?.email || "—"}</span>
-          </div>
-        </div>
-      ) : (
-        /* ── Edit mode ── */
-        <div className="ac-edit-form">
-          <div className="ac-profile-form-grid">
-            {/* Row 1: First / Last name */}
-            <div className="ac-field">
-              <label className="ac-field__label" htmlFor="pf-fname">First Name</label>
-              <input className="ac-field__input" id="pf-fname" value={f.firstName}
-                onChange={set("firstName")} placeholder="e.g. Manav" autoComplete="given-name" />
-            </div>
-            <div className="ac-field">
-              <label className="ac-field__label" htmlFor="pf-lname">Last Name</label>
-              <input className="ac-field__input" id="pf-lname" value={f.lastName}
-                onChange={set("lastName")} placeholder="e.g. Chotai" autoComplete="family-name" />
+      {/* ══════════════════════════════════════════
+          CONTENT AREA
+      ══════════════════════════════════════════ */}
+      <div className="pf-content">
+
+        {/* Decorative watermark leaf */}
+        <svg className="pf-content__watermark" aria-hidden="true" viewBox="0 0 200 300" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M100 290 C100 290 15 200 15 110 C15 50 55 8 100 8 C145 8 185 50 185 110 C185 200 100 290 100 290Z" fill="rgba(95,34,25,0.04)"/>
+          <path d="M100 290 L100 8" stroke="rgba(95,34,25,0.07)" strokeWidth="2"/>
+          <path d="M100 60 C65 75 35 95 15 110" stroke="rgba(95,34,25,0.05)" strokeWidth="1.5"/>
+          <path d="M100 100 C68 108 42 122 25 140" stroke="rgba(95,34,25,0.05)" strokeWidth="1.5"/>
+          <path d="M100 140 C72 146 50 158 36 173" stroke="rgba(95,34,25,0.04)" strokeWidth="1.5"/>
+          <path d="M100 60 C135 75 165 95 185 110" stroke="rgba(95,34,25,0.05)" strokeWidth="1.5"/>
+          <path d="M100 100 C132 108 158 122 175 140" stroke="rgba(95,34,25,0.05)" strokeWidth="1.5"/>
+          <path d="M100 140 C128 146 150 158 164 173" stroke="rgba(95,34,25,0.04)" strokeWidth="1.5"/>
+        </svg>
+
+        {!edit ? (
+          <>
+            {/* ── Personal Information ── */}
+            <div className="pf-section">
+              <h3 className="pf-section__heading">
+                <span className="pf-section__bar" />
+                Personal Information
+              </h3>
+              <div className="pf-grid">
+
+                <div className="pf-card">
+                  <span className="pf-card__icon"><IC.User /></span>
+                  <div className="pf-card__body">
+                    <span className="pf-card__label">First Name</span>
+                    <span className="pf-card__value">
+                      {user?.firstName || user?.name?.split(" ")[0] || "—"}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="pf-card">
+                  <span className="pf-card__icon"><IC.User /></span>
+                  <div className="pf-card__body">
+                    <span className="pf-card__label">Last Name</span>
+                    <span className="pf-card__value">
+                      {user?.lastName || user?.name?.split(" ").slice(1).join(" ") || "—"}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="pf-card">
+                  <span className="pf-card__icon"><IC.Gender /></span>
+                  <div className="pf-card__body">
+                    <span className="pf-card__label">Gender</span>
+                    <span className="pf-card__value" style={{ textTransform: "capitalize" }}>
+                      {user?.gender || "—"}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="pf-card">
+                  <span className="pf-card__icon"><IC.Calendar /></span>
+                  <div className="pf-card__body">
+                    <span className="pf-card__label">Date of Birth</span>
+                    <span className="pf-card__value">{dobDisplay}</span>
+                  </div>
+                </div>
+
+                <div className="pf-card">
+                  <span className="pf-card__icon"><IC.Clock /></span>
+                  <div className="pf-card__body">
+                    <span className="pf-card__label">Age</span>
+                    <span className="pf-card__value">
+                      {ageDisplay !== null ? `${ageDisplay} years` : "—"}
+                    </span>
+                  </div>
+                </div>
+
+              </div>
             </div>
 
-            {/* Row 2: DOB + Age (readonly) */}
-            <div className="ac-field">
-              <label className="ac-field__label" htmlFor="pf-dob">Date of Birth</label>
-              <input className="ac-field__input" id="pf-dob" type="date" value={f.dob}
-                onChange={set("dob")} max={new Date().toISOString().split("T")[0]} />
+            {/* ── Contact Details ── */}
+            <div className="pf-section">
+              <h3 className="pf-section__heading">
+                <span className="pf-section__bar" />
+                Contact Details
+              </h3>
+              <div className="pf-grid">
+
+                <div className="pf-card">
+                  <span className="pf-card__icon"><IC.Phone /></span>
+                  <div className="pf-card__body">
+                    <span className="pf-card__label">Mobile</span>
+                    <span className="pf-card__value">{user?.phone || "—"}</span>
+                  </div>
+                </div>
+
+                <div className="pf-card">
+                  <span className="pf-card__icon"><IC.Mail /></span>
+                  <div className="pf-card__body">
+                    <span className="pf-card__label">Email Address</span>
+                    <span className="pf-card__value">{user?.email || "—"}</span>
+                  </div>
+                </div>
+
+              </div>
             </div>
-            <div className="ac-field">
-              <label className="ac-field__label">Age</label>
-              <div className="ac-age-display">
-                {calcAge(f.dob) !== null
-                  ? <><span className="ac-age-display__num">{calcAge(f.dob)}</span><span className="ac-age-display__unit">years</span></>
-                  : <span className="ac-age-display__placeholder">Calculated from DOB</span>
+          </>
+        ) : (
+
+          /* ── Edit mode ── */
+          <div className="pf-edit-form">
+
+            <div className="pf-edit-header">
+              <div className="pf-edit-header__icon"><Icons.Edit /></div>
+              <div>
+                <p className="pf-edit-header__title">Edit Your Profile</p>
+                <p className="pf-edit-header__sub">Changes are saved to your account instantly.</p>
+              </div>
+            </div>
+
+            {/* Personal */}
+            <div className="pf-section">
+              <h3 className="pf-section__heading">
+                <span className="pf-section__bar" />
+                Personal Details
+              </h3>
+              <div className="pf-form-grid">
+                <div className="ac-field">
+                  <label className="ac-field__label" htmlFor="pf-fname">First Name</label>
+                  <input className="ac-field__input" id="pf-fname" value={f.firstName}
+                    onChange={set("firstName")} placeholder="First name" autoComplete="given-name" />
+                </div>
+                <div className="ac-field">
+                  <label className="ac-field__label" htmlFor="pf-lname">Last Name</label>
+                  <input className="ac-field__input" id="pf-lname" value={f.lastName}
+                    onChange={set("lastName")} placeholder="Last name" autoComplete="family-name" />
+                </div>
+                <div className="ac-field">
+                  <label className="ac-field__label" htmlFor="pf-dob">Date of Birth</label>
+                  <input className="ac-field__input" id="pf-dob" type="date" value={f.dob}
+                    onChange={set("dob")} max={new Date().toISOString().split("T")[0]} />
+                </div>
+                <div className="ac-field">
+                  <label className="ac-field__label">Age</label>
+                  <div className="ac-age-display">
+                    {calcAge(f.dob) !== null
+                      ? <><span className="ac-age-display__num">{calcAge(f.dob)}</span><span className="ac-age-display__unit">years</span></>
+                      : <span className="ac-age-display__placeholder">Calculated from DOB</span>
+                    }
+                  </div>
+                </div>
+                <div className="ac-field ac-field--full">
+                  <label className="ac-field__label" htmlFor="pf-gender">Gender</label>
+                  <div className="ac-gender-chips" id="pf-gender">
+                    {["male", "female", "non-binary", "prefer not to say"].map((g) => (
+                      <button key={g} type="button"
+                        className={`ac-gender-chip${f.gender === g ? " is-active" : ""}`}
+                        onClick={() => setF((x) => ({ ...x, gender: g }))}
+                        id={`gender-${g.replace(/\s/g, "-")}`}>
+                        {g.charAt(0).toUpperCase() + g.slice(1)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Contact */}
+            <div className="pf-section">
+              <h3 className="pf-section__heading">
+                <span className="pf-section__bar" />
+                Contact Details
+              </h3>
+              <div className="pf-form-grid">
+                <div className="ac-field">
+                  <label className="ac-field__label" htmlFor="pf-phone">Mobile Number</label>
+                  <input className="ac-field__input" id="pf-phone" value={f.phone}
+                    onChange={set("phone")} placeholder="10-digit mobile" inputMode="numeric" autoComplete="tel" />
+                </div>
+                <div className="ac-field">
+                  <label className="ac-field__label">
+                    Email Address{" "}
+                    <span className="ac-field__label-note">(cannot be changed)</span>
+                  </label>
+                  <input className="ac-field__input ac-field__input--readonly" value={user?.email || ""} readOnly />
+                </div>
+              </div>
+            </div>
+
+            <div className="ac-edit-actions">
+              <button className="ac-save-btn" onClick={handleSave} disabled={loading} id="profile-save-btn">
+                {loading
+                  ? <><span className="ac-save-btn__spinner" aria-hidden="true" />Saving…</>
+                  : <><Icons.Edit />Save Changes</>
                 }
-              </div>
-            </div>
-
-            {/* Row 3: Gender + Phone */}
-            <div className="ac-field">
-              <label className="ac-field__label" htmlFor="pf-gender">Gender</label>
-              <div className="ac-gender-chips" id="pf-gender">
-                {["male", "female", "non-binary", "prefer not to say"].map((g) => (
-                  <button key={g} type="button"
-                    className={`ac-gender-chip${f.gender === g ? " is-active" : ""}`}
-                    onClick={() => setF((x) => ({ ...x, gender: g }))}
-                    id={`gender-${g.replace(/\s/g, "-")}`}
-                  >
-                    {g.charAt(0).toUpperCase() + g.slice(1)}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="ac-field">
-              <label className="ac-field__label" htmlFor="pf-phone">Mobile</label>
-              <input className="ac-field__input" id="pf-phone" value={f.phone}
-                onChange={set("phone")} placeholder="e.g. 9876543210" inputMode="numeric" autoComplete="tel" />
-            </div>
-
-            {/* Email — readonly */}
-            <div className="ac-field ac-field--full">
-              <label className="ac-field__label">Email <span style={{ fontWeight: 400, color: "var(--color-muted)", fontSize: "0.8rem" }}>(cannot be changed)</span></label>
-              <input className="ac-field__input" value={user?.email || ""} readOnly
-                style={{ background: "var(--color-border)", opacity: 0.7, cursor: "not-allowed" }} />
+              </button>
+              <button className="ac-cancel-btn" onClick={handleCancel}>Cancel</button>
             </div>
           </div>
-
-          <div className="ac-edit-actions">
-            <button className="ac-save-btn" onClick={handleSave} disabled={loading} id="profile-save-btn">
-              {loading ? "Saving…" : "Save Changes"}
-            </button>
-            <button className="ac-cancel-btn" onClick={handleCancel}>Cancel</button>
-          </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }
@@ -721,12 +866,41 @@ export default function AccountPage() {
 
   const activeLabel = TABS.find((t) => t.id === activeTab)?.label || "Profile";
 
+  /* Derive first name for welcome line */
+  const firstName = user?.firstName || user?.name?.split(" ")[0] || "there";
+
+  /* Sidebar nav list — reused in both desktop sidebar and mobile drawer */
+  const SidebarNav = ({ onItemClick }) => (
+    <ul className="ac-sidebar__list">
+      {TABS.map(({ id, label, Icon }) => (
+        <li key={id}>
+          <button
+            className={`ac-nav-item${activeTab === id ? " is-active" : ""}`}
+            onClick={() => { setActiveTab(id); onItemClick?.(); }}
+            id={`nav-tab-${id}`}
+          >
+            <span className="ac-nav-item__icon"><Icon /></span>
+            <span>{label}</span>
+          </button>
+        </li>
+      ))}
+      <li className="ac-sidebar__list-divider" />
+      <li>
+        <button className="ac-nav-item ac-nav-item--logout"
+          onClick={() => { onItemClick?.(); handleLogout(); }} id="nav-logout-btn">
+          <span className="ac-nav-item__icon"><Icons.Logout /></span>
+          <span>Logout</span>
+        </button>
+      </li>
+    </ul>
+  );
+
   return (
     <>
       <PageMeta title="My Account — WovenHaat" description="Manage your profile, orders, addresses and payment methods." />
       <div className="ac-page">
         <Container>
-          {/* Top bar — ALL devices */}
+          {/* Mobile-only top bar */}
           <div className="ac-topbar">
             <button className="ac-drawer-toggle" onClick={() => setDrawerOpen(true)}
               aria-label="Open account menu" aria-expanded={drawerOpen} id="account-drawer-toggle">
@@ -739,19 +913,49 @@ export default function AccountPage() {
             </div>
           </div>
 
-          {/* Content */}
+          {/* Two-column layout: sidebar + content */}
           <div className="ac-layout">
+
+            {/* ── Desktop persistent sidebar ── */}
+            <aside className="ac-sidebar-panel" aria-label="Account navigation">
+              {/* Header */}
+              <div className="ac-sidebar-panel__header">
+                <p className="ac-sidebar-panel__title">My Account</p>
+                <p className="ac-sidebar-panel__welcome">Welcome back, {firstName}!</p>
+                {/* Decorative leaf */}
+                <svg className="ac-sidebar-panel__leaf" aria-hidden="true" viewBox="0 0 80 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M40 115 C40 115 5 80 5 45 C5 20 20 5 40 5 C60 5 75 20 75 45 C75 80 40 115 40 115Z" fill="rgba(196,160,100,0.22)"/>
+                  <path d="M40 115 L40 5" stroke="rgba(196,160,100,0.4)" strokeWidth="1.2"/>
+                  <path d="M40 30 C25 38 12 48 5 55" stroke="rgba(196,160,100,0.3)" strokeWidth="1"/>
+                  <path d="M40 50 C27 56 16 65 10 73" stroke="rgba(196,160,100,0.25)" strokeWidth="1"/>
+                  <path d="M40 70 C29 74 20 82 15 90" stroke="rgba(196,160,100,0.2)" strokeWidth="1"/>
+                  <path d="M40 30 C55 38 68 48 75 55" stroke="rgba(196,160,100,0.3)" strokeWidth="1"/>
+                  <path d="M40 50 C53 56 64 65 70 73" stroke="rgba(196,160,100,0.25)" strokeWidth="1"/>
+                  <path d="M40 70 C51 74 60 82 65 90" stroke="rgba(196,160,100,0.2)" strokeWidth="1"/>
+                </svg>
+              </div>
+              <nav>
+                <SidebarNav />
+              </nav>
+              {/* Bottom artisan strip */}
+              <div className="ac-sidebar-panel__footer">
+                <p className="ac-sidebar-panel__footer-title">Support Artisans</p>
+                <p className="ac-sidebar-panel__footer-sub">Weave a Better Tomorrow ♡</p>
+              </div>
+            </aside>
+
+            {/* ── Main content ── */}
             <main className="ac-content">{renderContent()}</main>
           </div>
         </Container>
       </div>
 
-      {/* Drawer overlay */}
+      {/* Mobile Drawer overlay */}
       {drawerOpen && (
         <div className="ac-drawer-overlay" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
       )}
 
-      {/* Drawer panel */}
+      {/* Mobile Drawer panel */}
       <div className={`ac-drawer${drawerOpen ? " ac-drawer--open" : ""}`}
         role="dialog" aria-modal="true" aria-label="Account menu">
         <div className="ac-drawer__header">
@@ -759,7 +963,6 @@ export default function AccountPage() {
           <button className="ac-drawer__close" onClick={() => setDrawerOpen(false)}
             aria-label="Close" id="account-drawer-close"><Icons.Close /></button>
         </div>
-
         {user && (
           <div className="ac-drawer__user">
             <div className="ac-drawer__avatar">{(user.name || "U")[0].toUpperCase()}</div>
@@ -769,30 +972,8 @@ export default function AccountPage() {
             </div>
           </div>
         )}
-
         <nav className="ac-drawer__nav" aria-label="Account navigation">
-          <ul className="ac-sidebar__list">
-            {TABS.map(({ id, label, Icon }) => (
-              <li key={id}>
-                <button
-                  className={`ac-nav-item${activeTab === id ? " is-active" : ""}`}
-                  onClick={() => { setActiveTab(id); setDrawerOpen(false); }}
-                  id={`drawer-tab-${id}`}
-                >
-                  <span className="ac-nav-item__icon"><Icon /></span>
-                  <span>{label}</span>
-                </button>
-              </li>
-            ))}
-            <li className="ac-sidebar__list-divider" />
-            <li>
-              <button className="ac-nav-item ac-nav-item--logout"
-                onClick={() => { setDrawerOpen(false); handleLogout(); }} id="drawer-logout-btn">
-                <span className="ac-nav-item__icon"><Icons.Logout /></span>
-                <span>Logout</span>
-              </button>
-            </li>
-          </ul>
+          <SidebarNav onItemClick={() => setDrawerOpen(false)} />
         </nav>
       </div>
     </>

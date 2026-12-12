@@ -59,17 +59,7 @@ function WishlistRow({ item, onMoveToCart, onRemove }) {
       exit={{ opacity: 0, scale: 0.96 }}
       transition={{ duration: 0.22 }}
     >
-      {/* Top right remove button for mobile & desktop */}
-      <button
-        className="wl-row__remove-btn"
-        onClick={() => onRemove(item.slug)}
-        aria-label={`Remove ${item.name} from list`}
-        title="Remove item"
-      >
-        <CloseIcon />
-      </button>
-
-      {/* Product Thumbnail */}
+      {/* Col 1 — Product Thumbnail */}
       <Link to={`/product/${item.slug}`} className="wl-row__img-link">
         <div className="wl-row__img-wrap">
           {item.image ? (
@@ -81,13 +71,12 @@ function WishlistRow({ item, onMoveToCart, onRemove }) {
         </div>
       </Link>
 
-      {/* Middle info column */}
+      {/* Col 2 — Product details */}
       <div className="wl-row__center">
         <Link to={`/product/${item.slug}`} className="wl-row__name">
           {item.name}
         </Link>
         <p className="wl-row__itemno">Item no. {itemNumber}</p>
-
         <div className="wl-row__status">
           <span className={`wl-row__dot ${inStock ? "is-stock" : "is-oos"}`} />
           <span className="wl-row__stock-text">{inStock ? "In stock" : "Currently out of stock"}</span>
@@ -95,7 +84,7 @@ function WishlistRow({ item, onMoveToCart, onRemove }) {
         <p className="wl-row__delivery">Delivery time: {item.deliveryDays || "4-7 working days"}</p>
       </div>
 
-      {/* Right price and actions column */}
+      {/* Col 3 — Price */}
       <div className="wl-row__right">
         <div className="wl-row__price-block">
           {item.oldPrice && item.oldPrice > item.price && (
@@ -103,8 +92,10 @@ function WishlistRow({ item, onMoveToCart, onRemove }) {
           )}
           <span className="wl-row__price">{fmt(item.price)}</span>
         </div>
+      </div>
 
-        {/* Desktop Button: "Add to Cart" */}
+      {/* Col 4 — Add to Cart */}
+      <div className="wl-row__cart-wrap">
         <button
           className="wl-row__cart-btn"
           onClick={() => onMoveToCart(item)}
@@ -113,8 +104,6 @@ function WishlistRow({ item, onMoveToCart, onRemove }) {
         >
           {inStock ? "Add to Cart" : "Out of Stock"}
         </button>
-
-        {/* Mobile Floating/Compact Cart Icon Button */}
         <button
           className="wl-row__mobile-cart-btn"
           onClick={() => onMoveToCart(item)}
@@ -124,6 +113,16 @@ function WishlistRow({ item, onMoveToCart, onRemove }) {
           <CartIcon />
         </button>
       </div>
+
+      {/* Col 5 — Remove */}
+      <button
+        className="wl-row__remove-btn"
+        onClick={() => onRemove(item.slug)}
+        aria-label={`Remove ${item.name} from list`}
+        title="Remove item"
+      >
+        <CloseIcon />
+      </button>
     </motion.div>
   );
 }
@@ -214,6 +213,7 @@ export default function WishlistPage() {
                   <span className="wl-container-card__count">({items.length})</span>
                 )}
               </div>
+              <p className="wl-container-card__subtitle">Save your favourite treasures, compare with ease.</p>
               {items.length > 0 && (
                 <button className="wl-clear-link" onClick={clear} id="wl-clear-btn">
                   Clear all
@@ -250,6 +250,7 @@ export default function WishlistPage() {
                       to={ROUTES.compare}
                       className={`wl-footer-btn wl-footer-btn--compare${shop?.compare?.length ? " is-active" : ""}`}
                     >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
                       Open Comparison List {shop?.compare?.length ? `(${shop.compare.length})` : ""}
                     </Link>
 
@@ -262,6 +263,11 @@ export default function WishlistPage() {
                       <MailIcon />
                       <span>{copied ? "Link Copied!" : "Share Wish and Comparison List"}</span>
                     </button>
+
+                    <span className="wl-footer-btn wl-footer-btn--shipping">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="1" y="3" width="15" height="13"/><path d="M16 8h4l3 5v3h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+                      Free Shipping on Orders Above ₹999
+                    </span>
                   </div>
                 </div>
               </>
