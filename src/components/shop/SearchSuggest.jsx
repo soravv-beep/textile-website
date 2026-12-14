@@ -2,10 +2,11 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { Link } from "react-router-dom";
 
-import { categories, products } from "../../data/catalog.js";
+import { useShop } from "../../context/shopContext.js";
 
 /** Search box with product + category suggestions (keyboard accessible). */
 export default function SearchSuggest({ value, onChange, placeholder, className = "", autoFocus = false, onPick }) {
+  const { products, categories } = useShop();
   const suggestionsId = useId();
   const [open, setOpen] = useState(false);
   const [highlightIndex, setHighlightIndex] = useState(-1);

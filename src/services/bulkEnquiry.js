@@ -15,7 +15,9 @@
  * form instead of being swallowed.
  */
 
-const ENDPOINT = "/api/bulk-enquiry";
+import { API_BASE_URL } from "./apiClient.js";
+
+const ENDPOINT = `${API_BASE_URL}/bulk-enquiry`;
 const STORAGE_KEY = "wovenhaat.bulkEnquiries";
 
 /** Reference shown on the success screen, e.g. WH-2611-7K4Q. */
@@ -75,7 +77,8 @@ export async function submitBulkEnquiry({ file, ...fields }) {
   const routeMissing =
     !response || [404, 405, 501].includes(response.status);
   if (!routeMissing) {
-    throw new Error("We couldn't send that just now. Please email the studio directly.");
+    const errData = await response.json().catch(() => ({}));
+    throw new Error(errData?.message || "We couldn't send that just now. Please email the studio directly.");
   }
 
   await delay(700);

@@ -1,6 +1,9 @@
 import User from "../models/User.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import { OAuth2Client } from "google-auth-library";
+
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID || undefined);
 
 // Generate JWT Token
 const generateToken = (user) => {
@@ -10,6 +13,20 @@ const generateToken = (user) => {
     { expiresIn: "7d" }
   );
 };
+
+const formatUser = (user) => ({
+  id: user._id,
+  name: user.name,
+  email: user.email,
+  role: user.role,
+  avatar: user.avatar || null,
+  firstName: user.firstName || "",
+  lastName: user.lastName || "",
+  phone: user.phone || "",
+  dob: user.dob || "",
+  gender: user.gender || "",
+  createdAt: user.createdAt,
+});
 
 // REGISTER / SIGNUP
 export const registerUser = async (req, res) => {
@@ -35,9 +52,13 @@ export const registerUser = async (req, res) => {
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
+    const trimmedName = name.trim();
+    const [firstName = "", ...restName] = trimmedName.split(/\s+/);
 
     const user = await User.create({
-      name: name.trim(),
+      name: trimmedName,
+      firstName,
+      lastName: restName.join(" "),
       email: email.toLowerCase().trim(),
       password: hashedPassword,
     });
@@ -48,12 +69,7 @@ export const registerUser = async (req, res) => {
       success: true,
       message: "Registration successful",
       token,
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-      },
+      user: formatUser(user),
     });
   } catch (error) {
     return res.status(500).json({
@@ -86,6 +102,13 @@ export const loginUser = async (req, res) => {
       });
     }
 
+    if (!user.password) {
+      return res.status(401).json({
+        success: false,
+        message: "This account uses Google sign-in. Please continue with Google.",
+      });
+    }
+
     const isMatch = await bcrypt.compare(
       password,
       user.password
@@ -104,17 +127,112 @@ export const loginUser = async (req, res) => {
       success: true,
       message: "Login successful",
       token,
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-      },
+      user: formatUser(user),
     });
   } catch (error) {
     return res.status(500).json({
       success: false,
       message: error.message,
+    });
+  }
+};
+
+// GOOGLE OAUTH LOGIN / REGISTER
+export const googleLogin = async (req, res) => {
+  try {
+    const { credential, idToken, access_token: accessToken } = req.body;
+    const rawIdToken = credential || idToken;
+
+    if (!rawIdToken && !accessToken) {
+      return res.status(400).json({
+        success: false,
+        message: "Google token is required",
+      });
+    }
+
+    let payload;
+
+    if (rawIdToken) {
+      const ticket = await googleClient.verifyIdToken({
+        idToken: rawIdToken,
+        audience: process.env.GOOGLE_CLIENT_ID || undefined,
+      });
+      payload = ticket.getPayload();
+    } else {
+      const response = await googleClient.request({
+        url: "https://www.googleapis.com/oauth2/v3/userinfo",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      });
+      payload = response.data;
+    }
+
+    if (!payload?.email) {
+      return res.status(401).json({
+        success: false,
+        message: "Unable to verify Google account email",
+      });
+    }
+
+    if (payload.email_verified === false) {
+      return res.status(401).json({
+        success: false,
+        message: "Google account email is not verified",
+      });
+    }
+
+    const normalizedEmail = payload.email.toLowerCase().trim();
+    const googleSub = payload.sub ? String(payload.sub) : undefined;
+    const displayName = (
+      payload.name ||
+      [payload.given_name, payload.family_name].filter(Boolean).join(" ") ||
+      normalizedEmail.split("@")[0]
+    ).trim();
+
+    let user = await User.findOne({
+      $or: [
+        ...(googleSub ? [{ googleId: googleSub }] : []),
+        { email: normalizedEmail },
+      ],
+    });
+
+    if (user) {
+      let modified = false;
+      if (googleSub && !user.googleId) {
+        user.googleId = googleSub;
+        modified = true;
+      }
+      if (payload.picture && !user.avatar) {
+        user.avatar = payload.picture;
+        modified = true;
+      }
+      if (modified) {
+        await user.save();
+      }
+    } else {
+      user = await User.create({
+        name: displayName,
+        firstName: payload.given_name || displayName.split(/\s+/)[0] || "",
+        lastName: payload.family_name || displayName.split(/\s+/).slice(1).join(" "),
+        email: normalizedEmail,
+        googleId: googleSub,
+        avatar: payload.picture || "",
+      });
+    }
+
+    const token = generateToken(user);
+
+    return res.status(200).json({
+      success: true,
+      message: "Login successful",
+      token,
+      user: formatUser(user),
+    });
+  } catch (error) {
+    return res.status(401).json({
+      success: false,
+      message: error.message || "Google authentication failed",
     });
   }
 };

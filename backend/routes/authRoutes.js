@@ -1,5 +1,5 @@
 import express from "express";
-import { registerUser, loginUser, } from "../controllers/authController.js";
+import { registerUser, loginUser, googleLogin } from "../controllers/authController.js";
 import { getProfile, updateProfile, changePassword, } from "../controllers/userController.js";
 import { protect } from "../middleware/authMiddleware.js";
 
@@ -10,6 +10,9 @@ router.post("/register", registerUser);
 
 // User Login
 router.post("/login", loginUser);
+
+// Google OAuth Login
+router.post("/google", googleLogin);
 
 // Get Logged-in User Profile
 router.get("/profile", protect, getProfile);

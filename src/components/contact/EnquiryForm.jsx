@@ -25,11 +25,12 @@ import { useState } from "react";
 import Button from "../ui/Button.jsx";
 import SuccessCheck from "../../animations/SuccessCheck.jsx";
 import { CONTACT, ROUTES } from "../../constants/routes.js";
+import { API_BASE_URL } from "../../services/apiClient.js";
 import { Link } from "react-router-dom";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^[6-9]\d{9}$/;
-const ENDPOINT = import.meta.env.VITE_FORM_ENDPOINT;
+const ENDPOINT = import.meta.env.VITE_FORM_ENDPOINT || `${API_BASE_URL}/contact-enquiry`;
 
 const ENQUIRY_TYPES = ["Retail", "Bulk Order", "Custom Design", "Other"];
 
@@ -110,18 +111,22 @@ export default function EnquiryForm({
     setStatus("sending");
     try {
       if (ENDPOINT) {
+        const cleanPhone = form.phone.replace(/\D/g, "").replace(/^91/, "");
         const response = await fetch(ENDPOINT, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...form, phone: form.phone.trim(), source })
+          body: JSON.stringify({ ...form, phone: cleanPhone, source })
         });
-        if (!response.ok) throw new Error(`Enquiry failed: ${response.status}`);
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          throw new Error(data?.message || `Enquiry failed: ${response.status}`);
+        }
       }
       setStatus("done");
       setForm({ ...EMPTY, type: defaultType });
-    } catch {
+    } catch (err) {
       setStatus("idle");
-      setErrors({ message: "We couldn't send that just now — please email us directly." });
+      setErrors({ message: err?.message || "We couldn't send that just now — please email us directly." });
     }
   };
 

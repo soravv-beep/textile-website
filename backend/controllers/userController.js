@@ -28,7 +28,7 @@ export const getProfile = async (req, res) => {
 // UPDATE USER PROFILE
 export const updateProfile = async (req, res) => {
   try {
-    const { name, email } = req.body;
+    const { name, email, firstName, lastName, phone, dob, gender } = req.body;
 
     const user = await User.findById(req.user._id);
 
@@ -48,6 +48,12 @@ export const updateProfile = async (req, res) => {
       }
       user.name = name.trim();
     }
+
+    if (firstName !== undefined) user.firstName = String(firstName).trim();
+    if (lastName !== undefined) user.lastName = String(lastName).trim();
+    if (phone !== undefined) user.phone = String(phone).trim();
+    if (dob !== undefined) user.dob = String(dob);
+    if (gender !== undefined) user.gender = String(gender);
 
     if (email !== undefined) {
       const normalizedEmail = email.toLowerCase().trim();
@@ -84,6 +90,13 @@ export const updateProfile = async (req, res) => {
         name: user.name,
         email: user.email,
         role: user.role,
+        avatar: user.avatar || null,
+        firstName: user.firstName || "",
+        lastName: user.lastName || "",
+        phone: user.phone || "",
+        dob: user.dob || "",
+        gender: user.gender || "",
+        createdAt: user.createdAt,
       },
     });
   } catch (error) {
@@ -119,6 +132,13 @@ export const changePassword = async (req, res) => {
       return res.status(404).json({
         success: false,
         message: "User not found",
+      });
+    }
+
+    if (!user.password) {
+      return res.status(400).json({
+        success: false,
+        message: "Password login is not enabled for this Google account",
       });
     }
 

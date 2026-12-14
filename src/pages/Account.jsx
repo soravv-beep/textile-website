@@ -626,7 +626,7 @@ function OrdersTab({ orders }) {
     <div className="ac-panel">
       <h2 className="ac-panel__title">My Orders</h2>
       <div className="ac-orders-list">
-        {[...orders].reverse().map((o) => (
+        {orders.map((o) => (
           <div key={o.id} className="ac-order-card">
             <div className="ac-order-card__top">
               <span className="ac-order-card__id">Order #{o.id}</span>
@@ -736,11 +736,11 @@ function AddressesTab() {
   const { addresses, addAddress, updateAddress, removeAddress, setDefault } = useAddress();
   const [modal, setModal] = useState(null); // null | "add" | address-object (for edit)
 
-  const handleSave = (formData) => {
+  const handleSave = async (formData) => {
     if (modal?.id) {
-      updateAddress(modal.id, formData);
+      await updateAddress(modal.id, formData);
     } else {
-      addAddress(formData);
+      await addAddress(formData);
     }
     setModal(null);
   };

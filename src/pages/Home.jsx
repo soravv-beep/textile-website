@@ -31,17 +31,14 @@ import Testimonials from "../components/sections/Testimonials.jsx";
 import TrustStrip from "../components/sections/TrustStrip.jsx";
 import CategoryGrid from "../components/sections/CategoryGrid.jsx";
 import { CATEGORIES } from "../data/categories.js";
-import { products } from "../data/catalog.js";
 import { useShop } from "../context/shopContext.js";
 import { JOURNAL_POSTS, INSTAGRAM_POSTS } from "../data/journal.js";
 import { ROUTES, SOCIALS } from "../constants/routes.js";
 
-/** The first four catalogue products flagged "Bestseller" (Shop catalogue, src/data/catalog.js). */
-const BESTSELLERS = products.filter((product) => product.badge === "Bestseller").slice(0, 4);
-
 function Bestsellers() {
   // Same shared <ProductCard /> and cart / wishlist state as the Shop page.
-  const { cards, cardHandlers } = useShop();
+  const { products, cards, cardHandlers } = useShop();
+  const bestsellers = products.filter((product) => product.badge === "Bestseller").slice(0, 4);
 
   return (
     <section className="section" aria-labelledby="best-h">
@@ -55,7 +52,7 @@ function Bestsellers() {
         />
         {/* Hover-reveal cards: the white block slides away and the photo opens behind the text. */}
         <div className="fpc-grid">
-          {cards(BESTSELLERS).map((card) => (
+          {cards(bestsellers).map((card) => (
             <FlipProductCard
               key={card.id}
               front={card}

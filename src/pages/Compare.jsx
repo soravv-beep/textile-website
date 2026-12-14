@@ -13,14 +13,12 @@ import { Plus, Star, X } from "lucide-react";
 
 import PageMeta from "../components/PageMeta.jsx";
 import { ROUTES, productPath } from "../constants/routes.js";
-import { categories, products } from "../data/catalog.js";
 import { useShop } from "../context/shopContext.js";
 import { formatINR } from "../utils/format.js";
 import { getUnitPrice } from "../utils/shop.js";
 import "../styles/compare.css";
 
 const MAX_SLOTS = 3;
-const productById = new Map(products.map((product) => [product.id, product]));
 
 /** Plain text rows: label + how to read the value from a product. */
 const TEXT_ROWS = [
@@ -36,16 +34,15 @@ const TEXT_ROWS = [
   { key: "description", label: "About", get: (p) => p.description }
 ];
 
-/** Three arch-topped category photos for the empty state (existing assets). */
-const EMPTY_IMAGES = ["rugs", "throws", "cushions"]
-  .map((slug) => categories.find((c) => c.slug === slug))
-  .filter(Boolean);
+function EmptyCompare({ categories }) {
+  const emptyImages = ["rugs", "throws", "cushions"]
+    .map((slug) => categories.find((c) => c.slug === slug))
+    .filter(Boolean);
 
-function EmptyCompare() {
   return (
     <div className="cmp-empty">
       <div className="cmp-empty__art" aria-hidden="true">
-        {EMPTY_IMAGES.map((c) => (
+        {emptyImages.map((c) => (
           <img key={c.slug} src={c.image} alt="" loading="lazy" decoding="async" />
         ))}
       </div>
@@ -62,11 +59,16 @@ function EmptyCompare() {
 }
 
 export default function Compare() {
-  const { compare, toggleCompare, clearCompare, addToCart } = useShop();
+  const { products, categories, compare, toggleCompare, clearCompare, addToCart } = useShop();
   const [diffOnly, setDiffOnly] = useState(false);
   const [sizeById, setSizeById] = useState({});
 
-  const items = useMemo(() => compare.map((id) => productById.get(id)).filter(Boolean), [compare]);
+  const productById = useMemo(
+    () => new Map(products.map((product) => [product.id, product])),
+    [products]
+  );
+
+  const items = useMemo(() => compare.map((id) => productById.get(id)).filter(Boolean), [compare, productById]);
   const sizeOf = (product) => sizeById[product.id] || product.sizes[0];
   const emptySlots = Math.max(0, MAX_SLOTS - items.length);
 
@@ -102,7 +104,7 @@ export default function Compare() {
         </div>
 
         {items.length === 0 ? (
-          <EmptyCompare />
+          <EmptyCompare categories={categories} />
         ) : (
           <section className="cmp" aria-label="Product comparison">
             <div className="cmp__toolbar">

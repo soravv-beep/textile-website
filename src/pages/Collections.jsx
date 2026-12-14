@@ -13,7 +13,8 @@ import Breadcrumb from "../components/shop/Breadcrumb.jsx";
 import CollectionCategories from "../components/collections/CollectionCategories.jsx";
 import ProductBrowser from "../components/shop/ProductBrowser.jsx";
 import { ROUTES } from "../constants/routes.js";
-import { categories, collections, imageUrls, products } from "../data/catalog.js";
+import { imageUrls } from "../data/catalog.js";
+import { useShop } from "../context/shopContext.js";
 
 const CollectionCard = ({ collection }) => (
   <Link to={`${ROUTES.collections}/${collection.slug}`} className="collection-card">
@@ -33,6 +34,7 @@ export default function Collections() {
   const { slug } = useParams();
   const { hash } = useLocation();
   const [searchParams] = useSearchParams();
+  const { products, categories, collections } = useShop();
 
   if (!slug) {
     const anchor = hash.replace("#", "");

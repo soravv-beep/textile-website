@@ -5,6 +5,7 @@
  */
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { useGoogleLogin } from "@react-oauth/google";
 import { useAuth } from "../context/AuthContext.jsx";
 import { ROUTES } from "../constants/routes.js";
 import PageMeta from "../components/PageMeta.jsx";
@@ -37,13 +38,68 @@ function GoogleIcon() {
   );
 }
 
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() || "";
+
+function GoogleOAuthButton({ id, label, disabled, onAuthSuccess, onAuthError }) {
+  const startGoogleAuth = useGoogleLogin({
+    onSuccess: (tokenResponse) => onAuthSuccess(tokenResponse),
+    onError: () => onAuthError("Google sign-in was cancelled or failed. Please try again."),
+    onNonOAuthError: () => onAuthError("Google sign-in popup could not be opened. Please try again."),
+  });
+
+  return (
+    <button type="button" className="lp-google" id={id} onClick={() => startGoogleAuth()} disabled={disabled}>
+      <GoogleIcon /> {label}
+    </button>
+  );
+}
+
+function GoogleButton({ id, label, disabled, onAuthSuccess, onAuthError }) {
+  if (!GOOGLE_CLIENT_ID) {
+    return (
+      <button
+        type="button"
+        className="lp-google"
+        id={id}
+        disabled={disabled}
+        onClick={() => onAuthError("Google sign-in is not configured yet. Please add VITE_GOOGLE_CLIENT_ID in .env.local.")}
+      >
+        <GoogleIcon /> {label}
+      </button>
+    );
+  }
+
+  return (
+    <GoogleOAuthButton
+      id={id}
+      label={label}
+      disabled={disabled}
+      onAuthSuccess={onAuthSuccess}
+      onAuthError={onAuthError}
+    />
+  );
+}
+
 /* ── Sign In form ── */
 function SignInForm({ onSuccess }) {
-  const { login, loading, error, clearError } = useAuth();
+  const { login, googleLogin, loading, error, clearError } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [formErr, setFormErr] = useState("");
+
+  const handleGoogleSuccess = async (tokenResponse) => {
+    clearError();
+    setFormErr("");
+    const { ok, error: err } = await googleLogin({ access_token: tokenResponse.access_token });
+    if (ok) onSuccess();
+    else setFormErr(err || "Google sign in failed. Please try again.");
+  };
+
+  const handleGoogleError = (msg) => {
+    clearError();
+    setFormErr(msg);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -107,22 +163,39 @@ function SignInForm({ onSuccess }) {
 
       <div className="lp-divider"><span>or continue with</span></div>
 
-      <button type="button" className="lp-google" id="signin-google">
-        <GoogleIcon /> Sign in with Google
-      </button>
+      <GoogleButton
+        id="signin-google"
+        label="Sign in with Google"
+        disabled={loading}
+        onAuthSuccess={handleGoogleSuccess}
+        onAuthError={handleGoogleError}
+      />
     </form>
   );
 }
 
 /* ── Create Account form ── */
 function RegisterForm({ onSuccess }) {
-  const { register, loading, error, clearError } = useAuth();
+  const { register, googleLogin, loading, error, clearError } = useAuth();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [formErr, setFormErr] = useState("");
+
+  const handleGoogleSuccess = async (tokenResponse) => {
+    clearError();
+    setFormErr("");
+    const { ok, error: err } = await googleLogin({ access_token: tokenResponse.access_token });
+    if (ok) onSuccess();
+    else setFormErr(err || "Google sign up failed. Please try again.");
+  };
+
+  const handleGoogleError = (msg) => {
+    clearError();
+    setFormErr(msg);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -209,9 +282,13 @@ function RegisterForm({ onSuccess }) {
 
       <div className="lp-divider"><span>or continue with</span></div>
 
-      <button type="button" className="lp-google" id="register-google">
-        <GoogleIcon /> Sign up with Google
-      </button>
+      <GoogleButton
+        id="register-google"
+        label="Sign up with Google"
+        disabled={loading}
+        onAuthSuccess={handleGoogleSuccess}
+        onAuthError={handleGoogleError}
+      />
     </form>
   );
 }

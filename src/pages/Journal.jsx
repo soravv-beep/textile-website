@@ -1,39 +1,77 @@
-import { useState, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
 import PageMeta from "../components/PageMeta.jsx";
 import Button from "../components/ui/Button.jsx";
 import Tag from "../components/ui/Tag.jsx";
 import Container from "../components/ui/Container.jsx";
-import SectionHeading from "../components/ui/SectionHeading.jsx";
 import Reveal from "../animations/Reveal.jsx";
 import Newsletter from "../components/sections/Newsletter.jsx";
 import JournalCard from "../components/common/JournalCard.jsx";
 import { journalPath } from "../constants/routes.js";
 import { JOURNAL_CATEGORIES, JOURNAL_POSTS } from "../data/journalContent.js";
+import apiClient from "../services/apiClient.js";
+
+const DEFAULT_AVATAR = JOURNAL_POSTS[0]?.author?.avatar || "";
+
+function normalizePost(raw) {
+  if (!raw) return null;
+  const fallback = JOURNAL_POSTS.find((p) => p.slug === raw.slug);
+  return {
+    ...fallback,
+    ...raw,
+    to: raw.to || journalPath(raw.slug),
+    alt: raw.alt || raw.title || "",
+    tags: Array.isArray(raw.tags) ? raw.tags : [],
+    author: {
+      name: raw.author?.name || fallback?.author?.name || "WovenHaat Studio",
+      role: raw.author?.role || fallback?.author?.role || "Editorial",
+      avatar: raw.author?.avatar || fallback?.author?.avatar || DEFAULT_AVATAR,
+    },
+  };
+}
 
 export default function Journal() {
   const [selectedCategory, setSelectedCategory] = useState("All Stories");
   const [searchQuery, setSearchQuery] = useState("");
+  const [posts, setPosts] = useState(JOURNAL_POSTS);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiClient
+      .get("/journal")
+      .then((data) => {
+        if (!cancelled && Array.isArray(data?.posts) && data.posts.length > 0) {
+          setPosts(data.posts.map(normalizePost).filter(Boolean));
+        }
+      })
+      .catch(() => {
+        /* retain static fallback JOURNAL_POSTS */
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const featuredPost = useMemo(() => {
-    return JOURNAL_POSTS.find((p) => p.featured) || JOURNAL_POSTS[0];
-  }, []);
+    return posts.find((p) => p.featured) || posts[0];
+  }, [posts]);
 
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return JOURNAL_POSTS.filter((post) => {
+    return posts.filter((post) => {
       const matchCategory =
         selectedCategory === "All Stories" || post.category === selectedCategory;
       const matchSearch =
         !q ||
         post.title.toLowerCase().includes(q) ||
         post.excerpt.toLowerCase().includes(q) ||
-        post.tags.some((t) => t.toLowerCase().includes(q));
+        (post.tags || []).some((t) => t.toLowerCase().includes(q));
 
       return matchCategory && matchSearch;
     });
-  }, [selectedCategory, searchQuery]);
+  }, [posts, selectedCategory, searchQuery]);
 
   return (
     <>

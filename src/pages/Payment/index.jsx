@@ -36,38 +36,47 @@ export default function PaymentPage() {
   const [shippingData, setShippingData] = useState(null);
   const [placedOrder, setPlacedOrder] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [orderError, setOrderError] = useState("");
 
   useEffect(() => {
     if (count === 0 && step < 3) navigate(ROUTES.cart, { replace: true });
   }, [count, step, navigate]);
 
   const handleShippingDone = (data) => {
+    setOrderError("");
     setShippingData(data);
     setStep(1);
   };
 
-  const handlePaymentSuccess = (method, paymentData) => {
-    const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);
-    const shippingCost = subtotal >= SHIPPING_THRESHOLD ? 0 : SHIPPING_COST;
-    const order = placeOrder({
-      items: [...items],
-      shippingAddress: shippingData,
-      paymentMethod: method,
-      subtotal,
-      shippingCost,
-      total: subtotal + shippingCost,
-    });
-    clear();
-    setPlacedOrder(order);
-    setStep(3);
+  const handlePaymentSuccess = async (method) => {
+    setOrderError("");
+    setLoading(true);
+    try {
+      const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);
+      const shippingCost = subtotal >= SHIPPING_THRESHOLD ? 0 : SHIPPING_COST;
+      const order = await placeOrder({
+        items: [...items],
+        shippingAddress: shippingData,
+        paymentMethod: method,
+        subtotal,
+        shippingCost,
+        total: subtotal + shippingCost,
+      });
+      if (!order) {
+        throw new Error("Could not place order. Please try again.");
+      }
+      clear();
+      setPlacedOrder(order);
+      setStep(3);
+    } catch (err) {
+      setOrderError(err?.message || "Failed to place order. Please try again.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleCOD = () => {
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      handlePaymentSuccess("cod", {});
-    }, 600);
+    handlePaymentSuccess("cod");
   };
 
   const stepIndex = step === 3 ? 2 : step > 1 ? 1 : step;
@@ -78,6 +87,11 @@ export default function PaymentPage() {
       <div className="co-page">
         <Container>
           <StepIndicator current={stepIndex} />
+          {orderError && (
+            <div className="lp-alert" role="alert" style={{ marginBottom: "var(--sp-4)" }}>
+              {orderError}
+            </div>
+          )}
           <div className="co-layout">
             <div className="co-main">
               <AnimatePresence mode="wait">

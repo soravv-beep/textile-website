@@ -81,7 +81,7 @@ function Timeline({ status }) {
   );
 }
 
-function OrderCard({ order, onReorder }) {
+function OrderCard({ order, onReorder, onCancel }) {
   const [open, setOpen] = useState(false);
   return (
     <motion.div className="ord-card" layout initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
@@ -181,7 +181,7 @@ function OrderCard({ order, onReorder }) {
                   <Button onClick={() => onReorder(order.items)} variant="outline" size="sm" id={`reorder-${order.id}`}>Re-order</Button>
                 )}
                 {["pending", "confirmed"].includes(order.status) && (
-                  <button className="ord-cancel-btn" id={`cancel-${order.id}`}>Cancel Order</button>
+                  <button className="ord-cancel-btn" id={`cancel-${order.id}`} onClick={() => onCancel(order.id)}>Cancel Order</button>
                 )}
               </div>
             </div>
@@ -193,7 +193,7 @@ function OrderCard({ order, onReorder }) {
 }
 
 export default function OrdersPage() {
-  const { orders } = useOrders();
+  const { orders, cancelOrder } = useOrders();
   const { addItem } = useCart();
   const [filter, setFilter] = useState("all");
 
@@ -242,8 +242,8 @@ export default function OrdersPage() {
                       No {filter} orders found.
                     </motion.p>
                   ) : (
-                    [...filtered].reverse().map((o) => (
-                      <OrderCard key={o.id} order={o} onReorder={handleReorder} />
+                    filtered.map((o) => (
+                      <OrderCard key={o.id} order={o} onReorder={handleReorder} onCancel={cancelOrder} />
                     ))
                   )}
                 </AnimatePresence>

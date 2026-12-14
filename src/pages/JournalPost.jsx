@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 
 import PageMeta from "../components/PageMeta.jsx";
@@ -11,63 +11,117 @@ import Newsletter from "../components/sections/Newsletter.jsx";
 import Reveal from "../animations/Reveal.jsx";
 import { ROUTES, journalPath } from "../constants/routes.js";
 import { JOURNAL_POSTS, JOURNAL_SWATCHES } from "../data/journalContent.js";
-import { products } from "../data/catalog.js";
+import { useShop } from "../context/shopContext.js";
+import apiClient from "../services/apiClient.js";
+
+const DEFAULT_AVATAR = JOURNAL_POSTS[0]?.author?.avatar || "";
+
+function normalizePost(raw) {
+  if (!raw) return null;
+  const fallback = JOURNAL_POSTS.find((p) => p.slug === raw.slug);
+  const sections = (Array.isArray(raw.sections) ? raw.sections : fallback?.sections || []).map(
+    (s, idx) => ({
+      ...s,
+      id: s.id || `section-${idx + 1}`,
+      paragraphs: Array.isArray(s.paragraphs) ? s.paragraphs : [],
+    })
+  );
+  return {
+    ...fallback,
+    ...raw,
+    to: raw.to || journalPath(raw.slug),
+    alt: raw.alt || raw.title || "",
+    tags: Array.isArray(raw.tags) ? raw.tags : [],
+    toc:
+      Array.isArray(raw.toc) && raw.toc.length
+        ? raw.toc
+        : sections.map((s) => ({ id: s.id, title: s.heading })),
+    sections,
+    author: {
+      name: raw.author?.name || fallback?.author?.name || "WovenHaat Studio",
+      role: raw.author?.role || fallback?.author?.role || "Editorial",
+      avatar: raw.author?.avatar || fallback?.author?.avatar || DEFAULT_AVATAR,
+    },
+  };
+}
 
 export default function JournalPost() {
   const { slug } = useParams();
+  const { products, wishlist, cardHandlers } = useShop();
   const [copiedLink, setCopiedLink] = useState(false);
+  const [posts, setPosts] = useState(JOURNAL_POSTS);
+  const [fetchedPost, setFetchedPost] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setFetchedPost(null);
+
+    Promise.allSettled([
+      apiClient.get("/journal"),
+      slug ? apiClient.get(`/journal/${encodeURIComponent(slug)}`) : Promise.resolve(null),
+    ]).then(([allRes, singleRes]) => {
+      if (cancelled) return;
+      if (allRes.status === "fulfilled" && Array.isArray(allRes.value?.posts) && allRes.value.posts.length > 0) {
+        setPosts(allRes.value.posts.map(normalizePost).filter(Boolean));
+      }
+      if (singleRes.status === "fulfilled" && singleRes.value?.post) {
+        setFetchedPost(normalizePost(singleRes.value.post));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [slug]);
 
   // Find current post by slug, defaulting to the first one if route doesn't match
   const currentIndex = useMemo(() => {
-    const idx = JOURNAL_POSTS.findIndex((p) => p.slug === slug);
+    const idx = posts.findIndex((p) => p.slug === slug);
     return idx !== -1 ? idx : 0;
-  }, [slug]);
+  }, [posts, slug]);
 
-  const post = JOURNAL_POSTS[currentIndex];
+  const post = fetchedPost || posts[currentIndex];
 
-  const prevPost = currentIndex > 0 ? JOURNAL_POSTS[currentIndex - 1] : null;
-  const nextPost = currentIndex < JOURNAL_POSTS.length - 1 ? JOURNAL_POSTS[currentIndex + 1] : null;
+  const prevPost = currentIndex > 0 ? posts[currentIndex - 1] : null;
+  const nextPost = currentIndex < posts.length - 1 ? posts[currentIndex + 1] : null;
 
-  // Transform real product (from catalog.js) to ProductCard format
-  const adaptProductForCard = (product) => ({
-    id: String(product.id),
-    slug: product.slug,
-    name: product.name,
-    images: [product.image, product.altImage].filter(Boolean),
-    price: product.price,
-    compareAtPrice: product.oldPrice,
-    saleEndsAt: undefined, // No rolling countdown - use real sale data
-    badge: product.badge ? { label: product.badge } : undefined,
-    ecoLabel: product.fabric?.material === "Wool" ? "Handloom" : product.fabric?.material === "Linen" ? "GOTS Certified" : "Handcrafted",
-    meta: `${product.sizes?.[0] || ""} · ${product.material}`.trim(),
-    inStock: true,
-    isWishlisted: false,
-    rating: product.rating,
-    reviewCount: product.reviews,
-  });
-
-  // Map mock product IDs to real product IDs from catalog.js
-  const mockToRealProductMap = useMemo(() => ({
-    "wh-001": 1,    // Bhujodi Terracotta Rug → Jaipur Handwoven Cotton Rug
-    "wh-002": 19,   // Coral Loom Cushion Set → Terracotta Cotton Cushion Cover
-    "wh-003": 9,    // Mocha Handloom Throw → Himalayan Wool Throw
-    "wh-004": 4,    // Turquoise Ribbed Bath Mat → Dhurrie Bath Mat
-    "wh-005": 16,   // Kannur Midnight Rug → Charcoal Wool Area Rug
-    "wh-006": 5,    // Bhadohi Sage Table Linen → Sanganeri Table Runner
-    "wh-007": 22,   // Coral Loom Coverlet → Turquoise Cotton Summer Throw
-    "wh-008": 25,   // Panipat Ivory Bath Set → White Cotton Loop Bath Mat
-  }), []);
-
-  // Linked related products - use real products from catalog, adapted for ProductCard
+  // Linked related products - use live products, adapted for ProductCard
   const relatedProducts = useMemo(() => {
+    const mockToRealProductMap = {
+      "wh-001": 1,
+      "wh-002": 19,
+      "wh-003": 9,
+      "wh-004": 4,
+      "wh-005": 16,
+      "wh-006": 5,
+      "wh-007": 22,
+      "wh-008": 25,
+    };
+    const adaptProductForCard = (product) => ({
+      id: product.id,
+      slug: product.slug,
+      name: product.name,
+      images: [product.image, product.altImage].filter(Boolean),
+      price: product.price,
+      compareAtPrice: product.oldPrice,
+      saleEndsAt: undefined,
+      badge: product.badge ? { label: product.badge } : undefined,
+      ecoLabel: product.fabric?.material === "Wool" ? "Handloom" : product.fabric?.material === "Linen" ? "GOTS Certified" : "Handcrafted",
+      meta: `${product.sizes?.[0] || ""} · ${product.material}`.trim(),
+      inStock: (product.stock ?? 1) > 0,
+      isWishlisted: wishlist.has(product.id),
+      rating: product.rating,
+      reviewCount: product.reviews,
+    });
+
     if (!post?.productIds?.length) return products.slice(0, 3).map(adaptProductForCard);
-    const realIds = post.productIds
-      .map((mockId) => mockToRealProductMap[mockId])
+    const productById = new Map(products.map((p) => [p.id, p]));
+    const productBySlug = new Map(products.map((p) => [p.slug, p]));
+    const matched = post.productIds
+      .map((pid) => productBySlug.get(pid) || productById.get(mockToRealProductMap[pid] ?? pid))
       .filter(Boolean);
-    const productMap = new Map(products.map((p) => [p.id, p]));
-    const matched = realIds.map((id) => productMap.get(id)).filter(Boolean);
     return matched.length ? matched.map(adaptProductForCard) : products.slice(0, 3).map(adaptProductForCard);
-  }, [post, mockToRealProductMap]);
+  }, [post, products, wishlist]);
 
   const handleCopy = () => {
     navigator.clipboard?.writeText?.(window.location.href);
@@ -324,6 +378,7 @@ export default function JournalPost() {
                 meta={prod.meta}
                 inStock={prod.inStock}
                 isWishlisted={prod.isWishlisted}
+                {...cardHandlers}
               />
             ))}
           </div>
