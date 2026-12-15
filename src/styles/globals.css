@@ -8980,6 +8980,7 @@ body.nav-locked { overflow: hidden; }
 .lp-form__title { font-family: var(--font-heading); font-size: 1.8rem; margin: 0; color: var(--color-text); }
 .lp-form__sub { color: var(--color-muted); margin: 0; font-size: 0.9rem; }
 .lp-alert { background: #f4e3dc; border: 1px solid #e0b5a4; color: var(--color-error); border-radius: var(--radius-sm); padding: var(--sp-3) var(--sp-4); font-size: 0.88rem; }
+.lp-alert--success { background: #e8f3ea; border-color: #b7d7be; color: var(--color-success); }
 .lp-field { display: flex; flex-direction: column; gap: var(--sp-1); }
 .lp-field__label { font-size: 0.88rem; font-weight: 600; color: var(--color-text); }
 .lp-field__input {
@@ -9012,7 +9013,7 @@ body.nav-locked { overflow: hidden; }
 }
 .lp-row { display: flex; justify-content: space-between; align-items: center; }
 .lp-remember { display: flex; align-items: center; gap: var(--sp-2); font-size: 0.85rem; color: var(--color-muted); cursor: pointer; }
-.lp-forgot { font-size: 0.85rem; color: var(--color-primary); text-decoration: none; }
+.lp-forgot { font-size: 0.85rem; color: var(--color-primary); text-decoration: none; background: none; border: none; padding: 0; cursor: pointer; font-family: inherit; }
 .lp-forgot:hover { text-decoration: underline; }
 .lp-submit {
   background: var(--color-primary);

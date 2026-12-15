@@ -8,6 +8,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useGoogleLogin } from "@react-oauth/google";
 import { useAuth } from "../context/AuthContext.jsx";
 import { ROUTES } from "../constants/routes.js";
+import { apiRequest } from "../services/apiClient.js";
 import PageMeta from "../components/PageMeta.jsx";
 
 import loginBg from "../assets/login-carpet.png";
@@ -88,9 +89,99 @@ function SignInForm({ onSuccess }) {
   const [showPw, setShowPw] = useState(false);
   const [formErr, setFormErr] = useState("");
 
+  const [resetMode, setResetMode] = useState(false);
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetToken, setResetToken] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [showResetPw, setShowResetPw] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
+  const [resetErr, setResetErr] = useState("");
+  const [resetNotice, setResetNotice] = useState("");
+
+  const enterResetMode = () => {
+    clearError();
+    setFormErr("");
+    setResetErr("");
+    setResetNotice("");
+    setResetToken("");
+    setNewPassword("");
+    setShowResetPw(false);
+    setResetEmail(email);
+    setResetMode(true);
+  };
+
+  const exitResetMode = () => {
+    setResetMode(false);
+    setResetToken("");
+    setNewPassword("");
+    setShowResetPw(false);
+    setResetErr("");
+    setResetNotice("");
+  };
+
+  const handleForgotSubmit = async (e) => {
+    e.preventDefault();
+    setResetErr("");
+    setResetNotice("");
+    const trimmedEmail = resetEmail.trim();
+    if (!trimmedEmail) {
+      setResetErr("Please enter your email address.");
+      return;
+    }
+
+    setResetLoading(true);
+    try {
+      const data = await apiRequest("/auth/forgot-password", {
+        method: "POST",
+        body: { email: trimmedEmail },
+      });
+      setResetToken(data.resetToken || "");
+      setResetNotice(
+        data.message
+          ? `${data.message}. Enter your new password below.`
+          : "Email verified. Enter your new password below."
+      );
+    } catch (err) {
+      setResetErr(err.message || "Unable to verify email. Please try again.");
+    } finally {
+      setResetLoading(false);
+    }
+  };
+
+  const handleResetSubmit = async (e) => {
+    e.preventDefault();
+    setResetErr("");
+    if (!newPassword || newPassword.length < 8) {
+      setResetErr("Password must be at least 8 characters.");
+      return;
+    }
+
+    setResetLoading(true);
+    try {
+      const data = await apiRequest("/auth/reset-password", {
+        method: "POST",
+        body: { token: resetToken, password: newPassword },
+      });
+      clearError();
+      setFormErr("");
+      setEmail(resetEmail.trim());
+      setPassword("");
+      setResetMode(false);
+      setResetToken("");
+      setNewPassword("");
+      setShowResetPw(false);
+      setResetNotice(data.message || "Password updated successfully. Please sign in.");
+    } catch (err) {
+      setResetErr(err.message || "Failed to reset password. Please try again.");
+    } finally {
+      setResetLoading(false);
+    }
+  };
+
   const handleGoogleSuccess = async (tokenResponse) => {
     clearError();
     setFormErr("");
+    setResetNotice("");
     const { ok, error: err } = await googleLogin({ access_token: tokenResponse.access_token });
     if (ok) onSuccess();
     else setFormErr(err || "Google sign in failed. Please try again.");
@@ -99,22 +190,99 @@ function SignInForm({ onSuccess }) {
   const handleGoogleError = (msg) => {
     clearError();
     setFormErr(msg);
+    setResetNotice("");
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     clearError();
     setFormErr("");
+    setResetNotice("");
     if (!email || !password) { setFormErr("Please fill in all fields."); return; }
     const { ok, error: err } = await login({ email, password });
     if (ok) onSuccess();
     else setFormErr(err || "Sign in failed. Please try again.");
   };
 
+  if (resetMode) {
+    if (!resetToken) {
+      return (
+        <form className="lp-form" onSubmit={handleForgotSubmit} noValidate id="forgot-password-form">
+          <h2 className="lp-form__title">Reset password</h2>
+          <p className="lp-form__sub">Enter your account email to verify and reset your password</p>
+          {resetErr && <div className="lp-alert" role="alert">{resetErr}</div>}
+
+          <div className="lp-field">
+            <label htmlFor="reset-email" className="lp-field__label">Email address</label>
+            <input
+              id="reset-email"
+              type="email"
+              className="lp-field__input"
+              value={resetEmail}
+              onChange={(e) => setResetEmail(e.target.value)}
+              placeholder="e.g. manav@example.com"
+              autoComplete="email"
+              required
+            />
+          </div>
+
+          <button type="submit" className="lp-submit" disabled={resetLoading} id="forgot-submit">
+            {resetLoading ? "Verifying..." : "Verify Email"}
+          </button>
+
+          <p className="lp-switch">
+            <button type="button" className="lp-switch__btn" onClick={exitResetMode} id="reset-back-btn">
+              Back to Sign In
+            </button>
+          </p>
+        </form>
+      );
+    }
+
+    return (
+      <form className="lp-form" onSubmit={handleResetSubmit} noValidate id="reset-password-form">
+        <h2 className="lp-form__title">Set new password</h2>
+        <p className="lp-form__sub">Create a new password for {resetEmail.trim()}</p>
+        {resetNotice && <div className="lp-alert lp-alert--success" role="status">{resetNotice}</div>}
+        {resetErr && <div className="lp-alert" role="alert">{resetErr}</div>}
+
+        <div className="lp-field">
+          <label htmlFor="reset-new-password" className="lp-field__label">New password</label>
+          <div className="lp-field__pw-wrap">
+            <input
+              id="reset-new-password"
+              type={showResetPw ? "text" : "password"}
+              className="lp-field__input"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Minimum 8 characters"
+              autoComplete="new-password"
+              required
+            />
+            <button type="button" className="lp-field__eye" onClick={() => setShowResetPw((s) => !s)} aria-label="Toggle password visibility">
+              <EyeIcon open={showResetPw} />
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" className="lp-submit" disabled={resetLoading} id="reset-submit">
+          {resetLoading ? "Updating password..." : "Update Password"}
+        </button>
+
+        <p className="lp-switch">
+          <button type="button" className="lp-switch__btn" onClick={exitResetMode} id="reset-back-btn">
+            Back to Sign In
+          </button>
+        </p>
+      </form>
+    );
+  }
+
   return (
     <form className="lp-form" onSubmit={handleSubmit} noValidate id="signin-form">
       <h2 className="lp-form__title">Welcome back</h2>
       <p className="lp-form__sub">Sign in to your WovenHaat account</p>
+      {resetNotice && <div className="lp-alert lp-alert--success" role="status">{resetNotice}</div>}
       {(formErr || error) && <div className="lp-alert" role="alert">{formErr || error}</div>}
 
       <div className="lp-field">
@@ -154,7 +322,9 @@ function SignInForm({ onSuccess }) {
         <label className="lp-remember">
           <input type="checkbox" id="signin-remember" /> Remember me
         </label>
-        <a href="#" className="lp-forgot">Forgot password?</a>
+        <button type="button" className="lp-forgot" onClick={enterResetMode} id="forgot-password-btn">
+          Forgot password?
+        </button>
       </div>
 
       <button type="submit" className="lp-submit" disabled={loading} id="signin-submit">

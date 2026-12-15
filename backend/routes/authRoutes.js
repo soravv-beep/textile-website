@@ -1,5 +1,11 @@
 import express from "express";
-import { registerUser, loginUser, googleLogin } from "../controllers/authController.js";
+import {
+  registerUser,
+  loginUser,
+  googleLogin,
+  forgotPassword,
+  resetPassword,
+} from "../controllers/authController.js";
 import { getProfile, updateProfile, changePassword, } from "../controllers/userController.js";
 import { protect } from "../middleware/authMiddleware.js";
 
@@ -13,6 +19,12 @@ router.post("/login", loginUser);
 
 // Google OAuth Login
 router.post("/google", googleLogin);
+
+// Forgot Password
+router.post("/forgot-password", forgotPassword);
+
+// Reset Password
+router.post("/reset-password", resetPassword);
 
 // Get Logged-in User Profile
 router.get("/profile", protect, getProfile);
