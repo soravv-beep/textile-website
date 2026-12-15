@@ -1,7 +1,7 @@
 /**
  * AuthContext — session management for WovenHaat.
  *
- * Provides: { user, isAuthenticated, isLoggedIn, login, register, googleLogin, logout, updateProfile, clearError, loading, error }
+ * Provides: { user, isAuthenticated, isLoggedIn, login, register, googleLogin, loginWithGoogle, logout, updateProfile, clearError, loading, error }
  * Persists both wovenhaat_token and wovenhaat_user in localStorage.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
@@ -190,6 +190,7 @@ export function AuthProvider({ children }) {
       login,
       register,
       googleLogin,
+      loginWithGoogle: googleLogin,
       logout,
       clearError,
       updateProfile,
@@ -212,6 +213,7 @@ export function useAuth() {
       login: async () => ({ ok: false }),
       register: async () => ({ ok: false }),
       googleLogin: async () => ({ ok: false }),
+      loginWithGoogle: async () => ({ ok: false }),
       logout: () => {},
       clearError: () => {},
       updateProfile: async () => ({ ok: false }),

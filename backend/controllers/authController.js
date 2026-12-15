@@ -4,8 +4,6 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { OAuth2Client } from "google-auth-library";
 
-const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID || undefined);
-
 // Generate JWT Token
 const generateToken = (user) => {
   return jwt.sign(
@@ -154,19 +152,25 @@ export const googleLogin = async (req, res) => {
     let payload;
 
     if (rawIdToken) {
-      const ticket = await googleClient.verifyIdToken({
+      const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+      const ticket = await client.verifyIdToken({
         idToken: rawIdToken,
-        audience: process.env.GOOGLE_CLIENT_ID || undefined,
+        audience: process.env.GOOGLE_CLIENT_ID,
       });
       payload = ticket.getPayload();
     } else {
-      const response = await googleClient.request({
-        url: "https://www.googleapis.com/oauth2/v3/userinfo",
+      const response = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
         headers: {
           Authorization: `Bearer ${accessToken}`,
         },
       });
-      payload = response.data;
+      if (!response.ok) {
+        return res.status(401).json({
+          success: false,
+          message: "Invalid or expired Google access token",
+        });
+      }
+      payload = await response.json();
     }
 
     if (!payload?.email) {
@@ -231,6 +235,7 @@ export const googleLogin = async (req, res) => {
       user: formatUser(user),
     });
   } catch (error) {
+    console.error("Google login error:", error);
     return res.status(401).json({
       success: false,
       message: error.message || "Google authentication failed",

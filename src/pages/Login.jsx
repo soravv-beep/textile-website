@@ -83,7 +83,7 @@ function GoogleButton({ id, label, disabled, onAuthSuccess, onAuthError }) {
 
 /* ── Sign In form ── */
 function SignInForm({ onSuccess }) {
-  const { login, googleLogin, loading, error, clearError } = useAuth();
+  const { login, loginWithGoogle, loading, error, clearError } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
@@ -182,7 +182,7 @@ function SignInForm({ onSuccess }) {
     clearError();
     setFormErr("");
     setResetNotice("");
-    const { ok, error: err } = await googleLogin({ access_token: tokenResponse.access_token });
+    const { ok, error: err } = await loginWithGoogle({ access_token: tokenResponse.access_token });
     if (ok) onSuccess();
     else setFormErr(err || "Google sign in failed. Please try again.");
   };
@@ -346,7 +346,7 @@ function SignInForm({ onSuccess }) {
 
 /* ── Create Account form ── */
 function RegisterForm({ onSuccess }) {
-  const { register, googleLogin, loading, error, clearError } = useAuth();
+  const { register, loginWithGoogle, loading, error, clearError } = useAuth();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -357,7 +357,7 @@ function RegisterForm({ onSuccess }) {
   const handleGoogleSuccess = async (tokenResponse) => {
     clearError();
     setFormErr("");
-    const { ok, error: err } = await googleLogin({ access_token: tokenResponse.access_token });
+    const { ok, error: err } = await loginWithGoogle({ access_token: tokenResponse.access_token });
     if (ok) onSuccess();
     else setFormErr(err || "Google sign up failed. Please try again.");
   };
