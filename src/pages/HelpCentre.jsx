@@ -722,10 +722,10 @@ export default function HelpCentre() {
                   {RATES.map((row) => (
                     <tr key={row.region}>
                       <th scope="row">{row.region}</th>
-                      <td>{row.time}</td>
-                      <td>{row.charge}</td>
-                      <td>{row.free}</td>
-                      <td>{row.tracking}</td>
+                      <td data-label="Delivery time">{row.time}</td>
+                      <td data-label="Charges">{row.charge}</td>
+                      <td data-label="Free shipping">{row.free}</td>
+                      <td data-label="Tracking">{row.tracking}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -9,6 +9,7 @@
  * TODO(team): replace the three artisan portraits with real photographs of the
  * Panipat / Bhujodi / Kannur families (consent on file) before launch.
  */
+import { useState } from "react";
 import { Link } from "react-router-dom";
 
 import PageMeta from "../components/PageMeta.jsx";
@@ -19,17 +20,36 @@ import SectionHeading from "../components/ui/SectionHeading.jsx";
 import Tag from "../components/ui/Tag.jsx";
 import Reveal from "../animations/Reveal.jsx";
 import { ROUTES } from "../constants/routes.js";
+import { useCountUp } from "../hooks/useCountUp.js";
 import { unsplash } from "../utils/images.js";
 
 /** Studio photo in the intro — carpet wall in the Panipat workshop. */
 const STUDIO_IMAGE = "/bulk-order-carpets.jpg";
 
 const NUMBERS = [
-  { value: "18+", label: "Countries shipped" },
-  { value: "48", label: "Artisan families" },
-  { value: "7", label: "Years of weaving" },
-  { value: "0", label: "Power looms" }
+  { count: 18, suffix: "+", label: "Countries shipped" },
+  { count: 48, suffix: "", label: "Artisan families" },
+  { count: 7, suffix: "", label: "Years of weaving" },
+  { count: 0, suffix: "", label: "Power looms" }
 ];
+
+/**
+ * One number in the strip. The count-up hook only writes text, so the cell keeps
+ * its width (tabular numerals) and jumps straight to the final value when the
+ * visitor asks for reduced motion.
+ */
+function NumberStat({ item }) {
+  const { ref, value } = useCountUp(item.count, { duration: 1400 });
+  return (
+    <div className="numbers-strip__item" ref={ref}>
+      <strong>
+        {Math.round(value)}
+        {item.suffix}
+      </strong>
+      <span>{item.label}</span>
+    </div>
+  );
+}
 
 const MILESTONES = [
   {
@@ -109,6 +129,9 @@ const CERTS = [
 ];
 
 export default function About() {
+  const [storyOpen, setStoryOpen] = useState(false);
+  const [allMilestones, setAllMilestones] = useState(false);
+
   return (
     <div className="about-page">
       <PageMeta
@@ -141,7 +164,10 @@ export default function About() {
               </figure>
             </div>
 
-            <div className="about-intro__body">
+            <div
+              className={`about-intro__body${storyOpen ? " is-expanded" : ""}`}
+              id="about-story"
+            >
               {/* The mark owns row 1, so both paragraphs start on the same
                   line and the discs sit in the space above the left one. */}
               <svg
@@ -169,9 +195,19 @@ export default function About() {
                   WovenHaat works with 48 artisan families and ships to buyers in 18+
                   countries. Every piece is OEKO-TEX, GOTS or GRS certified, made on
                   handlooms with no power looms on the floor, and every order carries
-                  the name of the family that wove it.
+                  the name of                   the family that wove it.
                 </p>
               </div>
+
+              <button
+                type="button"
+                className="about-intro__more"
+                aria-expanded={storyOpen}
+                aria-controls="about-story"
+                onClick={() => setStoryOpen((open) => !open)}
+              >
+                {storyOpen ? "Read less" : "Read more"}
+              </button>
             </div>
           </div>
         </Container>
@@ -182,10 +218,7 @@ export default function About() {
         <Container>
           <Reveal stagger={0.08} className="numbers-strip">
             {NUMBERS.map((item) => (
-              <div className="numbers-strip__item" key={item.label}>
-                <strong>{item.value}</strong>
-                <span>{item.label}</span>
-              </div>
+              <NumberStat item={item} key={item.label} />
             ))}
           </Reveal>
         </Container>
@@ -195,9 +228,9 @@ export default function About() {
       <section className="section" aria-labelledby="time-h">
         <Container>
           <SectionHeading id="time-h" align="center" label="Milestones" title="Our journey" />
-          <ol className="timeline">
-            {MILESTONES.map((item) => (
-              <li className="timeline__item" key={item.year}>
+          <ol className={`timeline${allMilestones ? " is-expanded" : ""}`}>
+            {MILESTONES.map((item, index) => (
+              <li className={`timeline__item${index > 2 ? " is-extra" : ""}`} key={item.year}>
                 <span className="timeline__year">{item.year}</span>
                 <div>
                   <h3>{item.title}</h3>
@@ -206,6 +239,17 @@ export default function About() {
               </li>
             ))}
           </ol>
+
+          {MILESTONES.length > 3 && (
+            <button
+              type="button"
+              className="timeline__more"
+              aria-expanded={allMilestones}
+              onClick={() => setAllMilestones((open) => !open)}
+            >
+              {allMilestones ? "Show first three" : "Show all milestones"}
+            </button>
+          )}
         </Container>
       </section>
 

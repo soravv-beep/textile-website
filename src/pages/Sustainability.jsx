@@ -635,13 +635,13 @@ export default function Sustainability() {
                 {COMMITMENTS.map((row) => (
                   <tr key={row.goal}>
                     <th scope="row">{row.goal}</th>
-                    <td>{row.year}</td>
-                    <td>
+                    <td data-label="Target">{row.year}</td>
+                    <td data-label="Status">
                       <span className={`sust-status sust-status--${row.status === "Planned" ? "planned" : "progress"}`}>
                         {row.status}
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Progress">
                       <div className="sust-progress">
                         <span
                           className="sust-progress__track"
