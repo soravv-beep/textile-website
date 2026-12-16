@@ -3,7 +3,7 @@
  * Left: textile fabric image with brand text overlay
  * Right: Sign In / Create Account tabs with placeholders, no emojis
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import { ROUTES } from "../constants/routes.js";
@@ -42,7 +42,7 @@ function GoogleIcon() {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /* ── Sign In form ── */
-function SignInForm({ onSuccess }) {
+function SignInForm({ onSuccess, onForgot }) {
   const { login, loading, error, clearError } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -103,7 +103,7 @@ function SignInForm({ onSuccess }) {
         <label className="lp-remember">
           <input type="checkbox" id="signin-remember" /> Remember me
         </label>
-        <a href="#" className="lp-forgot">Forgot password?</a>
+        <button type="button" className="lp-forgot" onClick={onForgot} id="forgot-link">Forgot password?</button>
       </div>
 
       <button type="submit" className="lp-submit" disabled={loading} id="signin-submit">
@@ -222,6 +222,244 @@ function RegisterForm({ onSuccess }) {
   );
 }
 
+/* ── Auth API (forgot password / OTP / reset) ──
+   Set VITE_AUTH_ENDPOINT (e.g. http://localhost:5000/api/auth) once the backend
+   is ready. Until then the flow runs in demo mode: no request is sent and any
+   6-digit code is accepted, so the UI can be tested end to end. */
+const AUTH_API = (import.meta.env.VITE_AUTH_ENDPOINT || "").replace(/\/$/, "");
+const DEMO_AUTH = !AUTH_API;
+const OTP_RE = /^\d{6}$/;
+
+/* POST JSON to {AUTH_API}{path}. Returns { ok, error }. */
+async function postAuth(path, body) {
+  if (DEMO_AUTH) return { ok: true };
+  try {
+    const res = await fetch(`${AUTH_API}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    let data = {};
+    try { data = await res.json(); } catch { /* empty or non-JSON body */ }
+    if (res.ok) return { ok: true };
+    return { ok: false, error: data.error || data.message || "Something went wrong. Please try again." };
+  } catch {
+    return { ok: false, error: "Cannot reach the server. Please try again." };
+  }
+}
+
+/* ── Reset password form: email → OTP → new password ── */
+function ResetForm({ onBack }) {
+  const [step, setStep] = useState("email"); // email | otp | password | done
+  const [email, setEmail] = useState("");
+  const [otp, setOtp] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [showPw, setShowPw] = useState(false);
+  const [formErr, setFormErr] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    if (cooldown <= 0) return undefined;
+    const t = setInterval(() => setCooldown((c) => (c <= 1 ? 0 : c - 1)), 1000);
+    return () => clearInterval(t);
+  }, [cooldown > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const sendCode = async () => {
+    setBusy(true);
+    setFormErr("");
+    setNotice("");
+    const { ok, error } = await postAuth("/forgot-password", { email: email.trim() });
+    setBusy(false);
+    if (!ok) { setFormErr(error); return; }
+    setCooldown(30);
+    setOtp("");
+    setStep("otp");
+  };
+
+  const handleEmail = (e) => {
+    e.preventDefault();
+    setFormErr("");
+    if (!email.trim()) { setFormErr("Please enter your email address."); return; }
+    if (!EMAIL_RE.test(email.trim())) { setFormErr("Enter a valid email address."); return; }
+    sendCode();
+  };
+
+  const handleOtp = async (e) => {
+    e.preventDefault();
+    setFormErr("");
+    setNotice("");
+    if (!OTP_RE.test(otp.trim())) { setFormErr("Enter the 6-digit code from your email."); return; }
+    setBusy(true);
+    const { ok, error } = await postAuth("/verify-otp", { email: email.trim(), otp: otp.trim() });
+    setBusy(false);
+    if (!ok) { setFormErr(error); return; }
+    setStep("password");
+  };
+
+  const handleResend = async () => {
+    if (cooldown > 0 || busy) return;
+    setBusy(true);
+    setFormErr("");
+    setNotice("");
+    const { ok, error } = await postAuth("/forgot-password", { email: email.trim() });
+    setBusy(false);
+    if (!ok) { setFormErr(error); return; }
+    setCooldown(30);
+    setNotice(DEMO_AUTH ? "Demo mode: no email was sent." : "A new code has been sent to your email.");
+  };
+
+  const handlePassword = async (e) => {
+    e.preventDefault();
+    setFormErr("");
+    if (!password || !confirm) { setFormErr("Please fill in both password fields."); return; }
+    if (password.length < 8) { setFormErr("Password must be at least 8 characters."); return; }
+    if (password !== confirm) { setFormErr("Passwords do not match."); return; }
+    setBusy(true);
+    const { ok, error } = await postAuth("/reset-password", { email: email.trim(), otp: otp.trim(), password });
+    setBusy(false);
+    if (!ok) { setFormErr(error); return; }
+    setStep("done");
+  };
+
+  if (step === "done") {
+    return (
+      <div className="lp-form" id="reset-done">
+        <h2 className="lp-form__title">Password reset</h2>
+        <p className="lp-form__sub">Your password has been changed. You can now sign in with your new password.</p>
+        <button type="button" className="lp-submit" onClick={onBack}>Back to Sign In</button>
+      </div>
+    );
+  }
+
+  if (step === "password") {
+    return (
+      <form className="lp-form" onSubmit={handlePassword} noValidate id="newpassword-form">
+        <h2 className="lp-form__title">Set new password</h2>
+        <p className="lp-form__sub">Enter a new password for <strong>{email.trim()}</strong>.</p>
+        {formErr && <div className="lp-alert" role="alert">{formErr}</div>}
+
+        <div className="lp-field">
+          <label htmlFor="new-password" className="lp-field__label">New password</label>
+          <div className="lp-field__pw-wrap">
+            <input
+              id="new-password"
+              type={showPw ? "text" : "password"}
+              className="lp-field__input"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Minimum 8 characters"
+              autoComplete="new-password"
+              required
+            />
+            <button type="button" className="lp-field__eye" onClick={() => setShowPw((s) => !s)} aria-label="Toggle password visibility">
+              <EyeIcon open={showPw} />
+            </button>
+          </div>
+        </div>
+
+        <div className="lp-field">
+          <label htmlFor="new-confirm" className="lp-field__label">Confirm new password</label>
+          <input
+            id="new-confirm"
+            type={showPw ? "text" : "password"}
+            className="lp-field__input"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            placeholder="Re-enter your new password"
+            autoComplete="new-password"
+            required
+          />
+        </div>
+
+        <button type="submit" className="lp-submit" disabled={busy} id="newpassword-submit">
+          {busy ? "Saving..." : "Reset password"}
+        </button>
+
+        <p className="lp-switch">
+          <button type="button" className="lp-switch__btn" onClick={onBack}>Back to sign in</button>
+        </p>
+      </form>
+    );
+  }
+
+  if (step === "otp") {
+    return (
+      <form className="lp-form" onSubmit={handleOtp} noValidate id="otp-form">
+        <h2 className="lp-form__title">Enter OTP</h2>
+        <p className="lp-form__sub">
+          {DEMO_AUTH
+            ? <>Demo mode: no email was sent. Any 6-digit code works for <strong>{email.trim()}</strong>.</>
+            : <>We sent a 6-digit code to <strong>{email.trim()}</strong>. It expires in 10 minutes.</>}
+        </p>
+        {formErr && <div className="lp-alert" role="alert">{formErr}</div>}
+        {notice && !formErr && <div className="lp-alert" role="status">{notice}</div>}
+
+        <div className="lp-field">
+          <label htmlFor="reset-otp" className="lp-field__label">6-digit code</label>
+          <input
+            id="reset-otp"
+            type="text"
+            inputMode="numeric"
+            maxLength={6}
+            className="lp-field__input lp-otp"
+            value={otp}
+            onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            placeholder="000000"
+            autoComplete="one-time-code"
+            required
+          />
+        </div>
+
+        <button type="submit" className="lp-submit" disabled={busy} id="otp-submit">
+          {busy ? "Checking..." : "Verify code"}
+        </button>
+
+        <div className="lp-row">
+          <button type="button" className="lp-switch__btn" onClick={() => { setStep("email"); setFormErr(""); setNotice(""); setOtp(""); }}>
+            Change email
+          </button>
+          <button type="button" className="lp-switch__btn" onClick={handleResend} disabled={cooldown > 0 || busy} id="otp-resend">
+            {cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
+          </button>
+        </div>
+      </form>
+    );
+  }
+
+  return (
+    <form className="lp-form" onSubmit={handleEmail} noValidate id="reset-form">
+      <h2 className="lp-form__title">Forgot password</h2>
+      <p className="lp-form__sub">Enter your email address and we will send you a 6-digit code to reset your password.</p>
+      {formErr && <div className="lp-alert" role="alert">{formErr}</div>}
+
+      <div className="lp-field">
+        <label htmlFor="reset-email" className="lp-field__label">Email address</label>
+        <input
+          id="reset-email"
+          type="email"
+          className="lp-field__input"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="e.g. manav@example.com"
+          autoComplete="email"
+          required
+        />
+      </div>
+
+      <button type="submit" className="lp-submit" disabled={busy} id="reset-submit">
+        {busy ? "Sending..." : "Send code"}
+      </button>
+
+      <p className="lp-switch">
+        <button type="button" className="lp-switch__btn" onClick={onBack}>Back to sign in</button>
+      </p>
+    </form>
+  );
+}
+
 /* ── Main ── */
 export default function LoginPage() {
   const [tab, setTab] = useState("signin");
@@ -285,23 +523,24 @@ export default function LoginPage() {
           </div>
 
           <div className="lp-form-container">
-            {tab === "signin"
-              ? <SignInForm onSuccess={handleSuccess} />
-              : <RegisterForm onSuccess={handleSuccess} />
-            }
+            {tab === "signin" && <SignInForm onSuccess={handleSuccess} onForgot={() => setTab("reset")} />}
+            {tab === "register" && <RegisterForm onSuccess={handleSuccess} />}
+            {tab === "reset" && <ResetForm onBack={() => setTab("signin")} />}
           </div>
 
-          <p className="lp-switch">
-            {tab === "signin" ? (
-              <>New to WovenHaat?{" "}
-                <button className="lp-switch__btn" onClick={() => setTab("register")}>Create an account</button>
-              </>
-            ) : (
-              <>Already have an account?{" "}
-                <button className="lp-switch__btn" onClick={() => setTab("signin")}>Sign in</button>
-              </>
-            )}
-          </p>
+          {tab !== "reset" && (
+            <p className="lp-switch">
+              {tab === "signin" ? (
+                <>New to WovenHaat?{" "}
+                  <button className="lp-switch__btn" onClick={() => setTab("register")}>Create an account</button>
+                </>
+              ) : (
+                <>Already have an account?{" "}
+                  <button className="lp-switch__btn" onClick={() => setTab("signin")}>Sign in</button>
+                </>
+              )}
+            </p>
+          )}
         </div>
       </div>
 
