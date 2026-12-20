@@ -53,7 +53,7 @@ export const toCardProps = (product, { wished = false, compared = false } = {}) 
   rating: product.rating,
   reviewCount: product.reviews,
   showDiscount: true,
-  inStock: true,
+  inStock: product.inStock ?? (product.stock ?? 1) > 0,
   isWishlisted: wished,
   compared
 });

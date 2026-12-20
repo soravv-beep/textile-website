@@ -4,7 +4,8 @@ import { MessageCircle, Copy, Check } from "lucide-react";
 
 import { productPath } from "../../constants/routes.js";
 import { formatINR } from "../../utils/format.js";
-import { products, colorSwatches } from "../../data/catalog.js";
+import { colorSwatches } from "../../data/catalog.js";
+import { useStorefrontData } from "../../hooks/useAdminData.js";
 import { shareLinks as shareLinksUtil } from "../../utils/shareLinks.js";
 
 /**
@@ -22,20 +23,21 @@ export default function LookbookRoomModal({
   const [copyFeedback, setCopyFeedback] = useState(null);
   const modalCardRef = useRef(null);
   const previousActiveRef = useRef(null);
+  const { products } = useStorefrontData();
 
   // Get product for the selected hotspot only
   const selectedProduct = useMemo(() => {
     if (!look || !selectedHotspot) return null;
-    const product = products.find((p) => p.id === selectedHotspot.productId);
+    const product = products.find((p) => String(p.id) === String(selectedHotspot.productId));
     return product || null;
-  }, [look, selectedHotspot]);
+  }, [look, selectedHotspot, products]);
 
   // Get the first hotspot's product as default when modal opens
   const defaultProduct = useMemo(() => {
     if (!look || !look.hotspots.length) return null;
     const firstHotspot = look.hotspots[0];
-    return products.find((p) => p.id === firstHotspot.productId) || null;
-  }, [look]);
+    return products.find((p) => String(p.id) === String(firstHotspot.productId)) || null;
+  }, [look, products]);
 
   // Product to display (selected hotspot's product or first hotspot's product)
   const displayProduct = selectedProduct || defaultProduct;
@@ -140,7 +142,7 @@ export default function LookbookRoomModal({
               
               {/* Hotspot pins on room image */}
               {look.hotspots.map((spot, sIdx) => {
-                const product = products.find((p) => p.id === spot.productId);
+                const product = products.find((p) => String(p.id) === String(spot.productId));
                 const isSelected = displayHotspot?.productId === spot.productId;
                 const swatchColor = product ? colorSwatches[product.color || "Natural"]?.css || "var(--color-primary)" : "var(--color-primary)";
                 
@@ -177,6 +179,11 @@ export default function LookbookRoomModal({
               <h2 className="lookbook-room-modal__title">{look.title}</h2>
               <p className="lookbook-room-modal__narrative">{look.narrative}</p>
             </div>
+
+            {/* Deleted products fall back to a quiet note instead of a broken card */}
+            {!displayProduct && displayHotspot && (
+              <p className="lookbook-room-modal__narrative">This piece is no longer available.</p>
+            )}
 
             {/* Featured Product Card - White, rounded, with shadow */}
             {displayProduct && displayHotspot && (

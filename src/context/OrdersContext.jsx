@@ -103,6 +103,7 @@ export const ORDER_STATUS = {
 };
 
 export const STATUS_LABELS = {
+  pending:          "Pending",
   confirmed:        "Order Confirmed",
   processing:       "Processing",
   shipped:          "Shipped",
@@ -165,14 +166,39 @@ export function OrdersProvider({ children }) {
     );
   }, []);
 
-  const value = useMemo(() => ({ orders, placeOrder, getOrder, cancelOrder }), [orders, placeOrder, getOrder, cancelOrder]);
+  /**
+   * Admin status change: updates status + appends a timestamped timeline entry.
+   * Keeps the existing order shape intact so /orders and Account keep working.
+   */
+  const updateStatus = useCallback((id, status) => {
+    if (!STATUS_LABELS[status]) return;
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === id && o.status !== status
+          ? {
+              ...o,
+              status,
+              timeline: [
+                ...(o.timeline || []),
+                { status, label: STATUS_LABELS[status], time: new Date().toISOString() }
+              ]
+            }
+          : o
+      )
+    );
+  }, []);
+
+  const value = useMemo(
+    () => ({ orders, placeOrder, getOrder, cancelOrder, updateStatus }),
+    [orders, placeOrder, getOrder, cancelOrder, updateStatus]
+  );
 
   return <OrdersContext.Provider value={value}>{children}</OrdersContext.Provider>;
 }
 
 export function useOrders() {
   const ctx = useContext(OrdersContext);
-  return ctx ?? { orders: [], placeOrder: () => null, getOrder: () => null, cancelOrder: () => {} };
+  return ctx ?? { orders: [], placeOrder: () => null, getOrder: () => null, cancelOrder: () => {}, updateStatus: () => {} };
 }
 
 export default OrdersContext;

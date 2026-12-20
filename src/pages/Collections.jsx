@@ -13,7 +13,8 @@ import Breadcrumb from "../components/shop/Breadcrumb.jsx";
 import CollectionCategories from "../components/collections/CollectionCategories.jsx";
 import ProductBrowser from "../components/shop/ProductBrowser.jsx";
 import { ROUTES } from "../constants/routes.js";
-import { categories, collections, imageUrls, products } from "../data/catalog.js";
+import { imageUrls } from "../data/catalog.js";
+import { useStorefrontData } from "../hooks/useAdminData.js";
 
 const CollectionCard = ({ collection }) => (
   <Link to={`${ROUTES.collections}/${collection.slug}`} className="collection-card">
@@ -33,6 +34,7 @@ export default function Collections() {
   const { slug } = useParams();
   const { hash } = useLocation();
   const [searchParams] = useSearchParams();
+  const { categories, collections, products } = useStorefrontData();
 
   if (!slug) {
     const anchor = hash.replace("#", "");
@@ -97,10 +99,19 @@ export default function Collections() {
   const description = category?.description || collection?.description || "Handcrafted texture for considered homes.";
   const image = category?.image || collection?.image || imageUrls.hero;
 
-  // Base list filtered by category or collection
+  // Base list filtered by category or collection. Admin-assigned product ids
+  // win; seed collections keep their category-name match.
   const baseList = category
-    ? products.filter((product) => product.category === category.name)
-    : products.filter((product) => collection.match.includes(product.category));
+    ? products.filter((product) =>
+        category.productIds?.length
+          ? category.productIds.some((id) => String(id) === String(product.id))
+          : product.category === category.name
+      )
+    : products.filter((product) =>
+        collection.productIds?.length
+          ? collection.productIds.some((id) => String(id) === String(product.id))
+          : (collection.match || []).includes(product.category)
+      );
 
   // Extract initial filters from URL params for pre-selecting in sidebar
   const initialFilters = {};

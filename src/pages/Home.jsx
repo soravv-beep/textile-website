@@ -30,18 +30,16 @@ import Hero from "../components/sections/Hero.jsx";
 import Testimonials from "../components/sections/Testimonials.jsx";
 import TrustStrip from "../components/sections/TrustStrip.jsx";
 import CategoryGrid from "../components/sections/CategoryGrid.jsx";
-import { CATEGORIES } from "../data/categories.js";
-import { products } from "../data/catalog.js";
 import { useShop } from "../context/shopContext.js";
-import { JOURNAL_POSTS, INSTAGRAM_POSTS } from "../data/journal.js";
+import { INSTAGRAM_POSTS } from "../data/journal.js";
+import { useStorefrontData } from "../hooks/useAdminData.js";
 import { ROUTES, SOCIALS } from "../constants/routes.js";
-
-/** The first four catalogue products flagged "Bestseller" (Shop catalogue, src/data/catalog.js). */
-const BESTSELLERS = products.filter((product) => product.badge === "Bestseller").slice(0, 4);
 
 function Bestsellers() {
   // Same shared <ProductCard /> and cart / wishlist state as the Shop page.
   const { cards, cardHandlers } = useShop();
+  const { products } = useStorefrontData();
+  const bestsellers = products.filter((product) => product.badge === "Bestseller").slice(0, 4);
 
   return (
     <section className="section" aria-labelledby="best-h">
@@ -55,7 +53,7 @@ function Bestsellers() {
         />
         {/* Hover-reveal cards: the white block slides away and the photo opens behind the text. */}
         <div className="fpc-grid">
-          {cards(BESTSELLERS).map((card) => (
+          {cards(bestsellers).map((card) => (
             <FlipProductCard
               key={card.id}
               front={card}
@@ -129,6 +127,7 @@ function BulkCta() {
 }
 
 function JournalTeaser() {
+  const { journalTeaser } = useStorefrontData();
   return (
     <section className="section" aria-labelledby="journal-h">
       <Container>
@@ -139,7 +138,7 @@ function JournalTeaser() {
           title="Slow craft, written down"
         />
         <Reveal stagger={0.1} className="grid grid--3 home-journal-rail">
-          {JOURNAL_POSTS.map((post) => (
+          {journalTeaser.map((post) => (
             <Link key={post.slug} to={post.to} className="preview-card" data-cursor="Read">
               <img
                 src={post.image}
@@ -204,6 +203,7 @@ function InstagramGrid() {
 }
 
 export default function Home() {
+  const { homeCategories } = useStorefrontData();
   return (
     <>
       <PageMeta
@@ -213,7 +213,7 @@ export default function Home() {
 
       <Hero />
       <TrustStrip />
-      <CategoryGrid categories={CATEGORIES} />
+      <CategoryGrid categories={homeCategories} />
       <Bestsellers />
       <CraftStory />
       <Testimonials />

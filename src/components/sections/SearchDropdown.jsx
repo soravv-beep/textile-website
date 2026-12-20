@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
-import { products, categories } from "../../data/catalog.js";
+import { useStorefrontData } from "../../hooks/useAdminData.js";
 import { productPath } from "../../constants/routes.js";
 import { formatINR } from "../../utils/format.js";
 
@@ -10,6 +10,7 @@ import { formatINR } from "../../utils/format.js";
  * No backdrop overlay, no portal.
  */
 export default function SearchDropdown({ open, onClose }) {
+  const { products } = useStorefrontData();
   const [query, setQuery] = useState("");
   const [showResults, setShowResults] = useState(false);
   const inputRef = useRef(null);
@@ -60,7 +61,7 @@ export default function SearchDropdown({ open, onClose }) {
     return products.filter((p) =>
       `${p.name} ${p.category} ${p.material} ${p.color}`.toLowerCase().includes(term)
     ).slice(0, 12);
-  }, [query]);
+  }, [query, products]);
 
   const filteredProducts = getFilteredProducts();
 

@@ -10,21 +10,22 @@ import ProductCard from "../components/product/ProductCard.jsx";
 import Newsletter from "../components/sections/Newsletter.jsx";
 import Reveal from "../animations/Reveal.jsx";
 import { ROUTES, journalPath } from "../constants/routes.js";
-import { JOURNAL_POSTS, JOURNAL_SWATCHES } from "../data/journalContent.js";
-import { products } from "../data/catalog.js";
+import { JOURNAL_SWATCHES } from "../data/journalContent.js";
+import { useStorefrontData } from "../hooks/useAdminData.js";
 
 export default function JournalPost() {
   const { slug } = useParams();
   const [copiedLink, setCopiedLink] = useState(false);
+  const { journalPosts, products } = useStorefrontData();
 
-  const currentIndex = useMemo(() => {
-    const idx = JOURNAL_POSTS.findIndex((p) => p.slug === slug);
-    return idx !== -1 ? idx : 0;
-  }, [slug]);
+  const currentIndex = useMemo(
+    () => journalPosts.findIndex((p) => p.slug === slug),
+    [journalPosts, slug]
+  );
 
-  const post = JOURNAL_POSTS[currentIndex];
-  const prevPost = currentIndex > 0 ? JOURNAL_POSTS[currentIndex - 1] : null;
-  const nextPost = currentIndex < JOURNAL_POSTS.length - 1 ? JOURNAL_POSTS[currentIndex + 1] : null;
+  const post = currentIndex !== -1 ? journalPosts[currentIndex] : null;
+  const prevPost = currentIndex > 0 ? journalPosts[currentIndex - 1] : null;
+  const nextPost = currentIndex >= 0 && currentIndex < journalPosts.length - 1 ? journalPosts[currentIndex + 1] : null;
 
   const adaptProductForCard = (product) => ({
     id: String(product.id),
@@ -50,11 +51,14 @@ export default function JournalPost() {
 
   const relatedProducts = useMemo(() => {
     if (!post?.productIds?.length) return products.slice(0, 3).map(adaptProductForCard);
-    const realIds = post.productIds.map((mockId) => mockToRealProductMap[mockId]).filter(Boolean);
-    const productMap = new Map(products.map((p) => [p.id, p]));
-    const matched = realIds.map((id) => productMap.get(id)).filter(Boolean);
-    return matched.length ? matched.map(adaptProductForCard) : products.slice(0, 3).map(adaptProductForCard);
-  }, [post, mockToRealProductMap]);
+    const productMap = new Map(products.map((p) => [String(p.id), p]));
+    const matched = post.productIds
+      .map((id) => productMap.get(String(mockToRealProductMap[id] ?? id)))
+      .filter(Boolean);
+    const fallback = products.slice(0, 3).map(adaptProductForCard);
+    return matched.length ? matched.map(adaptProductForCard) : fallback;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [post, mockToRealProductMap, products]);
 
   const handleCopy = () => {
     navigator.clipboard?.writeText?.(window.location.href);

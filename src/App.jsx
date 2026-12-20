@@ -40,10 +40,13 @@ const Lookbook = lazy(() => import("./pages/Lookbook.jsx"));
 const Sustainability = lazy(() => import("./pages/Sustainability.jsx"));
 
 // Admin pages — code-split so admin bundle only loads when needed
+import AdminLayout from "./pages/admin/AdminLayout.jsx";
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard.jsx"));
 const AdminProducts = lazy(() => import("./pages/admin/AdminProducts.jsx"));
 const AdminCollections = lazy(() => import("./pages/admin/AdminCollections.jsx"));
 const AdminJournal = lazy(() => import("./pages/admin/AdminJournal.jsx"));
+const AdminOrders = lazy(() => import("./pages/admin/AdminOrders.jsx"));
+const AdminEnquiries = lazy(() => import("./pages/admin/AdminEnquiries.jsx"));
 
 // Help & trade pages (Dev 1) — policy copy and the enquiry form.
 const BulkOrders = lazy(() => import("./pages/BulkOrders.jsx"));
@@ -130,16 +133,21 @@ export default function App() {
                   <Route path={ROUTES.journal} element={withLoading(<Journal />)} />
                   <Route path={ROUTES.journalPost} element={withLoading(<JournalPost />)} />
 
-                    {/* Admin routes */}
-                    <Route path={ROUTES.adminDashboard} element={withLoading(<AdminDashboard />)} />
-                    <Route path={ROUTES.adminProducts} element={withLoading(<AdminProducts />)} />
-                    <Route path={`${ROUTES.adminProducts}/*`} element={withLoading(<AdminProducts />)} />
-                    <Route path={ROUTES.adminCollections} element={withLoading(<AdminCollections />)} />
-                    <Route path={`${ROUTES.adminCollections}/*`} element={withLoading(<AdminCollections />)} />
-                    <Route path={ROUTES.adminJournal} element={withLoading(<AdminJournal />)} />
-                    <Route path={`${ROUTES.adminJournal}/*`} element={withLoading(<AdminJournal />)} />
-
                     <Route path="*" element={<NotFound />} />
+                </Route>
+
+                {/* Admin routes — own shell (AdminLayout) outside the storefront Layout.
+                    TODO: admin routes have no session or role check yet; the admin guard is missing. */}
+                <Route element={<AdminLayout />}>
+                  <Route path={ROUTES.adminDashboard} element={withLoading(<AdminDashboard />)} />
+                  <Route path={ROUTES.adminProducts} element={withLoading(<AdminProducts />)} />
+                  <Route path={`${ROUTES.adminProducts}/*`} element={withLoading(<AdminProducts />)} />
+                  <Route path={ROUTES.adminCollections} element={withLoading(<AdminCollections />)} />
+                  <Route path={`${ROUTES.adminCollections}/*`} element={withLoading(<AdminCollections />)} />
+                  <Route path={ROUTES.adminJournal} element={withLoading(<AdminJournal />)} />
+                  <Route path={`${ROUTES.adminJournal}/*`} element={withLoading(<AdminJournal />)} />
+                  <Route path={ROUTES.adminOrders} element={withLoading(<AdminOrders />)} />
+                  <Route path={ROUTES.adminEnquiries} element={withLoading(<AdminEnquiries />)} />
                 </Route>
               </Routes>
               </OrdersProvider>

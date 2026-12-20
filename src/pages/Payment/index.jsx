@@ -78,7 +78,7 @@ export default function PaymentPage() {
       <div className="co-page">
         <Container>
           <StepIndicator current={stepIndex} />
-          <div className="co-layout">
+          <div className={`co-layout${step === 3 ? " co-layout--confirm" : ""}`}>
             <div className="co-main">
               <AnimatePresence mode="wait">
                 <motion.div

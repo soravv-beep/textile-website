@@ -13,7 +13,8 @@ import RecentlyViewed from "../components/shop/RecentlyViewed.jsx";
 import ProductGrid from "../components/product/ProductGrid.jsx";
 import SectionHeading from "../components/ui/SectionHeading.jsx";
 import { ROUTES } from "../constants/routes.js";
-import { colorSwatches, products } from "../data/catalog.js";
+import { colorSwatches } from "../data/catalog.js";
+import { useStorefrontData } from "../hooks/useAdminData.js";
 import { useShop } from "../context/shopContext.js";
 import { formatINR as money } from "../utils/format.js";
 import { estimateDelivery, getUnitPrice } from "../utils/shop.js";
@@ -31,6 +32,7 @@ export default function ProductDetail() {
   const { wishlist, toggleWish, addToCart, notify, recent, trackViewed, cards, cardHandlers } = useShop();
   const navigate = useNavigate();
   const { slug } = useParams();
+  const { products } = useStorefrontData();
   const product = products.find((item) => item.slug === slug);
   
   const [view, setView] = useState(null);

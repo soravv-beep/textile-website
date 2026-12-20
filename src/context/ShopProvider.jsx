@@ -13,13 +13,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ShopContext } from "./shopContext.js";
 import { useCart } from "./CartContext.jsx";
 import { useWishlist } from "./WishlistContext.jsx";
-import { products } from "../data/catalog.js";
 import { getUnitPrice, toCardProps } from "../utils/shop.js";
+import { useStorefrontData } from "../hooks/useAdminData.js";
 import Toast from "../components/shop/Toast.jsx";
 import CompareBar from "../components/shop/CompareBar.jsx";
 
-const productById = new Map(products.map((product) => [product.id, product]));
-const productBySlug = new Map(products.map((product) => [product.slug, product]));
 const MAX_QTY = 99;
 const MAX_COMPARE = 3;
 
@@ -51,12 +49,12 @@ const writeStorage = (key, value) => {
   }
 };
 
-const validIds = (ids, limit = Infinity) => {
+const validIds = (ids, byId, limit = Infinity) => {
   if (!Array.isArray(ids)) return [];
   const seen = new Set();
   return ids
     .filter((id) => {
-      if (typeof id !== "number" || !productById.has(id) || seen.has(id)) return false;
+      if (typeof id !== "number" || !byId.has(id) || seen.has(id)) return false;
       seen.add(id);
       return true;
     })
@@ -65,6 +63,9 @@ const validIds = (ids, limit = Infinity) => {
 
 export function ShopProvider({ children }) {
   const { addItem, items } = useCart();
+  const { products } = useStorefrontData();
+  const productById = useMemo(() => new Map(products.map((product) => [product.id, product])), [products]);
+  const productBySlug = useMemo(() => new Map(products.map((product) => [product.slug, product])), [products]);
   // The wishlist lives in WishlistContext (the navbar badge, /wishlist and the
   // account page all read that one), so cards only derive the saved ids here.
   const {
@@ -80,9 +81,9 @@ export function ShopProvider({ children }) {
       if (typeof id === "number") ids.add(id);
     });
     return ids;
-  }, [wishlistItems]);
-  const [compare, setCompare] = useState(() => validIds(readStorage("wh-compare", []), MAX_COMPARE));
-  const [recent, setRecent] = useState(() => validIds(readStorage("wh-recent", []), 8));
+  }, [wishlistItems, productBySlug]);
+  const [compare, setCompare] = useState(() => validIds(readStorage("wh-compare", []), productById, MAX_COMPARE));
+  const [recent, setRecent] = useState(() => validIds(readStorage("wh-recent", []), productById, 8));
   const [toast, setToast] = useState("");
 
   useEffect(() => {
@@ -100,7 +101,7 @@ export function ShopProvider({ children }) {
   useEffect(() => {
     if (migratedWishlist.current) return;
     migratedWishlist.current = true;
-    const legacy = validIds(readStorage("wh-wishlist", []));
+    const legacy = validIds(readStorage("wh-wishlist", []), productById);
     if (!legacy.length) return;
     legacy.forEach((id) => {
       const product = productById.get(id);
@@ -111,7 +112,7 @@ export function ShopProvider({ children }) {
     } catch {
       /* storage unavailable — nothing to clean up */
     }
-  }, [addWishlistItem]);
+  }, [addWishlistItem, productById]);
 
   const notify = useCallback((message) => setToast(message), []);
   const clearCompare = useCallback(() => setCompare([]), []);
@@ -206,11 +207,12 @@ export function ShopProvider({ children }) {
         if (product) toggleCompare(product);
       }
     }),
-    [addToCart, toggleWish, toggleCompare]
+    [addToCart, toggleWish, toggleCompare, productById]
   );
 
   const value = useMemo(
     () => ({
+      products,
       wishlist,
       compare,
       recent,
@@ -224,7 +226,7 @@ export function ShopProvider({ children }) {
       cards,
       cardHandlers
     }),
-    [wishlist, compare, recent, notify, toggleWish, toggleCompare, clearCompare, trackViewed, addToCart, moveWishlistToCart, cards, cardHandlers]
+    [products, wishlist, compare, recent, notify, toggleWish, toggleCompare, clearCompare, trackViewed, addToCart, moveWishlistToCart, cards, cardHandlers]
   );
 
   return (

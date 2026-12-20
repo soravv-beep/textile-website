@@ -44,6 +44,8 @@ export const ROUTES = {
   adminProducts: "/admin/products",
   adminCollections: "/admin/collections",
   adminJournal: "/admin/journal",
+  adminOrders: "/admin/orders",
+  adminEnquiries: "/admin/enquiries",
 };
 
 /** Build the real path for a single product. */

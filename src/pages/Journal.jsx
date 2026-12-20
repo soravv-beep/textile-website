@@ -9,30 +9,31 @@ import Reveal from "../animations/Reveal.jsx";
 import Newsletter from "../components/sections/Newsletter.jsx";
 import JournalCard from "../components/common/JournalCard.jsx";
 import { journalPath } from "../constants/routes.js";
-import { JOURNAL_CATEGORIES, JOURNAL_POSTS } from "../data/journalContent.js";
+import { useStorefrontData } from "../hooks/useAdminData.js";
 
 export default function Journal() {
   const [selectedCategory, setSelectedCategory] = useState("All Stories");
   const [searchQuery, setSearchQuery] = useState("");
+  const { journalPosts, journalCategories } = useStorefrontData();
 
   const featuredPost = useMemo(
-    () => JOURNAL_POSTS.find((p) => p.featured) || JOURNAL_POSTS[0],
-    []
+    () => journalPosts.find((p) => p.featured) || journalPosts[0],
+    [journalPosts]
   );
 
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return JOURNAL_POSTS.filter((post) => {
+    return journalPosts.filter((post) => {
       const matchCategory =
         selectedCategory === "All Stories" || post.category === selectedCategory;
       const matchSearch =
         !q ||
         post.title.toLowerCase().includes(q) ||
         post.excerpt.toLowerCase().includes(q) ||
-        post.tags.some((t) => t.toLowerCase().includes(q));
+        (post.tags || []).some((t) => t.toLowerCase().includes(q));
       return matchCategory && matchSearch;
     });
-  }, [selectedCategory, searchQuery]);
+  }, [journalPosts, selectedCategory, searchQuery]);
 
   return (
     <>
@@ -73,7 +74,7 @@ export default function Journal() {
           {/* Toolbar: categories + search */}
           <div className="jn-toolbar">
             <div className="jn-tabs" role="group" aria-label="Filter by category">
-              {JOURNAL_CATEGORIES.map((cat) => (
+              {journalCategories.map((cat) => (
                 <button
                   key={cat}
                   type="button"
