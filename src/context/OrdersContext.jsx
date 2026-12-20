@@ -62,11 +62,15 @@ export const STATUS_LABELS = {
 };
 
 export function OrdersProvider({ children }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const [orders, setOrders] = useState(() => (isAuthenticated ? [] : loadLocalOrders()));
+  const [adminOrders, setAdminOrders] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [adminLoading, setAdminLoading] = useState(false);
   const ordersRef = useRef(orders);
   ordersRef.current = orders;
+  const adminOrdersRef = useRef(adminOrders);
+  adminOrdersRef.current = adminOrders;
 
   const refreshOrders = useCallback(async () => {
     if (!isAuthenticated) {
@@ -89,6 +93,24 @@ export function OrdersProvider({ children }) {
   useEffect(() => {
     refreshOrders();
   }, [refreshOrders]);
+
+  const fetchAdminOrders = useCallback(async () => {
+    if (!isAuthenticated || user?.role !== "admin") {
+      setAdminOrders(null);
+      return;
+    }
+    setAdminLoading(true);
+    try {
+      const data = await apiClient.get("/admin/orders");
+      if (Array.isArray(data?.orders)) {
+        setAdminOrders(data.orders.map(normalizeOrder).filter(Boolean));
+      }
+    } catch {
+      /* retain existing list on transient failure */
+    } finally {
+      setAdminLoading(false);
+    }
+  }, [isAuthenticated, user?.role]);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -206,30 +228,80 @@ export function OrdersProvider({ children }) {
   );
 
   /**
-   * Admin status change: updates status + appends a timestamped timeline entry.
-   * Keeps the existing order shape intact so /orders and Account keep working.
+   * Admin status change: updates status + appends a timestamped timeline entry,
+   * and persists via PATCH /api/admin/orders/:id/status when signed in as admin.
    */
-  const updateStatus = useCallback((id, status) => {
-    if (!STATUS_LABELS[status]) return;
-    setOrders((prev) =>
-      prev.map((o) =>
-        (o.id === id || o._id === id) && o.status !== status
-          ? {
-              ...o,
-              status,
-              timeline: [
-                ...(o.timeline || []),
-                { status, label: STATUS_LABELS[status], time: new Date().toISOString() }
-              ]
-            }
-          : o
-      )
-    );
-  }, []);
+  const updateStatus = useCallback(
+    async (id, status) => {
+      if (!STATUS_LABELS[status]) return;
+      const applyUpdate = (list) =>
+        list.map((o) =>
+          (o.id === id || o._id === id) && o.status !== status
+            ? {
+                ...o,
+                status,
+                timeline: [
+                  ...(o.timeline || []),
+                  { status, label: STATUS_LABELS[status], time: new Date().toISOString() },
+                ],
+              }
+            : o
+        );
+
+      const target =
+        (adminOrdersRef.current || []).find((o) => o.id === id || o._id === id) ||
+        ordersRef.current.find((o) => o.id === id || o._id === id);
+
+      setOrders((prev) => applyUpdate(prev));
+      setAdminOrders((prev) => (Array.isArray(prev) ? applyUpdate(prev) : prev));
+
+      if (isAuthenticated && user?.role === "admin") {
+        try {
+          const orderKey = target?._id || id;
+          const data = await apiClient.patch(
+            `/admin/orders/${encodeURIComponent(orderKey)}/status`,
+            { status }
+          );
+          const updated = normalizeOrder(data?.order);
+          if (updated) {
+            const replaceOne = (list) =>
+              list.map((o) => (o._id === updated._id || o.id === updated.id ? updated : o));
+            setOrders((prev) => replaceOne(prev));
+            setAdminOrders((prev) => (Array.isArray(prev) ? replaceOne(prev) : prev));
+          }
+        } catch {
+          /* keep optimistic status if backend is unavailable */
+        }
+      }
+    },
+    [isAuthenticated, user?.role]
+  );
 
   const value = useMemo(
-    () => ({ orders, loading, placeOrder, getOrder, cancelOrder, refreshOrders, updateStatus }),
-    [orders, loading, placeOrder, getOrder, cancelOrder, refreshOrders, updateStatus]
+    () => ({
+      orders,
+      adminOrders,
+      loading,
+      adminLoading,
+      placeOrder,
+      getOrder,
+      cancelOrder,
+      refreshOrders,
+      fetchAdminOrders,
+      updateStatus,
+    }),
+    [
+      orders,
+      adminOrders,
+      loading,
+      adminLoading,
+      placeOrder,
+      getOrder,
+      cancelOrder,
+      refreshOrders,
+      fetchAdminOrders,
+      updateStatus,
+    ]
   );
 
   return <OrdersContext.Provider value={value}>{children}</OrdersContext.Provider>;
@@ -240,12 +312,15 @@ export function useOrders() {
   return (
     ctx ?? {
       orders: [],
+      adminOrders: null,
       loading: false,
+      adminLoading: false,
       placeOrder: async () => null,
       getOrder: () => null,
       cancelOrder: async () => {},
       refreshOrders: async () => {},
-      updateStatus: () => {},
+      fetchAdminOrders: async () => {},
+      updateStatus: async () => {},
     }
   );
 }

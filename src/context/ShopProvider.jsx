@@ -18,7 +18,7 @@ import {
   colorSwatches,
 } from "../data/catalog.js";
 import apiClient from "../services/apiClient.js";
-import { ADMIN_KEYS } from "../services/adminStore.js";
+import { ADMIN_KEYS, isBackendSynced } from "../services/adminStore.js";
 import { getUnitPrice, toCardProps } from "../utils/shop.js";
 import { useStorefrontData } from "../hooks/useAdminData.js";
 import Toast from "../components/shop/Toast.jsx";
@@ -248,7 +248,7 @@ export function ShopProvider({ children }) {
   }, []);
 
   const products = useMemo(() => {
-    if (!apiProducts) return adminProducts;
+    if (!apiProducts || isBackendSynced("products")) return adminProducts;
     const rawAdmin = readStorage(ADMIN_KEYS.products, null);
     const hasAdminEdits =
       rawAdmin &&
@@ -296,7 +296,7 @@ export function ShopProvider({ children }) {
   }, [apiCategories, adminCategories]);
 
   const collections = useMemo(() => {
-    if (!apiCollections) return adminCollections;
+    if (!apiCollections || isBackendSynced("collections")) return adminCollections;
     const rawAdminCols = readStorage(ADMIN_KEYS.collections, null);
     const hasEdits =
       rawAdminCols &&

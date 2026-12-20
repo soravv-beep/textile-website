@@ -35,6 +35,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(loadSession);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [authReady, setAuthReady] = useState(() => !getAuthToken());
 
   /* Persist user on every change */
   useEffect(() => {
@@ -49,14 +50,23 @@ export function AuthProvider({ children }) {
   /* Validate/refresh profile on mount when a token is present */
   useEffect(() => {
     const token = getAuthToken();
-    if (!token) return;
+    if (!token) {
+      setAuthReady(true);
+      return;
+    }
 
     let cancelled = false;
     apiClient
       .get("/auth/profile")
       .then((data) => {
         if (!cancelled && data?.user) {
-          setUser(normalizeUser(data.user));
+          const normalized = normalizeUser(data.user);
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+          } catch {
+            /* storage unavailable */
+          }
+          setUser(normalized);
         }
       })
       .catch((err) => {
@@ -64,6 +74,9 @@ export function AuthProvider({ children }) {
           clearAuthToken();
           setUser(null);
         }
+      })
+      .finally(() => {
+        if (!cancelled) setAuthReady(true);
       });
 
     return () => {
@@ -76,7 +89,14 @@ export function AuthProvider({ children }) {
       setAuthToken(data.token);
     }
     const normalized = normalizeUser(data?.user);
+    try {
+      if (normalized) localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+      else localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      /* storage unavailable */
+    }
     setUser(normalized);
+    setAuthReady(true);
     return normalized;
   }, []);
 
@@ -185,6 +205,7 @@ export function AuthProvider({ children }) {
       user,
       isAuthenticated: !!user,
       isLoggedIn: !!user,
+      authReady,
       loading,
       error,
       login,
@@ -195,7 +216,7 @@ export function AuthProvider({ children }) {
       clearError,
       updateProfile,
     }),
-    [user, loading, error, login, register, googleLogin, logout, clearError, updateProfile]
+    [user, authReady, loading, error, login, register, googleLogin, logout, clearError, updateProfile]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -208,6 +229,7 @@ export function useAuth() {
       user: null,
       isAuthenticated: false,
       isLoggedIn: false,
+      authReady: true,
       loading: false,
       error: null,
       login: async () => ({ ok: false }),

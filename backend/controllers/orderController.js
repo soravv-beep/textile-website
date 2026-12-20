@@ -6,6 +6,7 @@ const SHIPPING_THRESHOLD = 999;
 const SHIPPING_COST = 99;
 
 const STATUS_LABELS = {
+  pending: "Pending",
   confirmed: "Order Confirmed",
   processing: "Processing",
   shipped: "Shipped",
@@ -396,7 +397,10 @@ export const updateOrderStatus = async (req, res) => {
       });
     }
 
-    const order = await Order.findById(req.params.id);
+    const idOrOrderId = req.params.id;
+    const order = mongoose.isValidObjectId(idOrOrderId)
+      ? await Order.findById(idOrOrderId)
+      : await Order.findOne({ orderId: idOrOrderId });
 
     if (!order) {
       return res.status(404).json({
@@ -417,6 +421,19 @@ export const updateOrderStatus = async (req, res) => {
         success: false,
         message: "Delivered order cannot move to this status",
       });
+    }
+
+    if (status === "cancelled" && order.status !== "cancelled") {
+      for (const item of order.items) {
+        if (item.product) {
+          await Product.updateOne(
+            { _id: item.product },
+            { $inc: { stock: item.qty } }
+          );
+        }
+      }
+      order.cancellationReason =
+        req.body.reason || "Cancelled by admin";
     }
 
     const now = new Date();

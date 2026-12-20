@@ -11,6 +11,7 @@ import { Button, Modal, Tag } from "../../components/ui/index.js";
 import { ROUTES } from "../../constants/routes.js";
 import { formatINR } from "../../utils/format.js";
 import { STATUS_LABELS, useOrders } from "../../context/OrdersContext.jsx";
+import { useAuth } from "../../context/AuthContext.jsx";
 import { AdminEmpty, AdminPageHeader, AdminToast } from "./AdminShared.jsx";
 import { useAdminToast } from "./useAdminToast.js";
 
@@ -64,7 +65,12 @@ function OrderStatusTag({ status }) {
 }
 
 export default function AdminOrders() {
-  const { orders, updateStatus } = useOrders();
+  const { user } = useAuth();
+  const { orders: customerOrders, adminOrders, fetchAdminOrders, updateStatus } = useOrders();
+  const orders = useMemo(() => {
+    const src = user?.role === "admin" && Array.isArray(adminOrders) ? adminOrders : customerOrders;
+    return Array.isArray(src) ? src.filter(Boolean) : [];
+  }, [user?.role, adminOrders, customerOrders]);
   const { toast, showToast, clearToast } = useAdminToast();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -73,6 +79,12 @@ export default function AdminOrders() {
   const [nextStatus, setNextStatus] = useState("");
   const [detailHeadingId] = useState("ad-order-detail-title");
   const headingRef = useRef(null);
+
+  useEffect(() => {
+    if (user?.role === "admin") {
+      fetchAdminOrders();
+    }
+  }, [user?.role, fetchAdminOrders]);
 
   const statusOptions = useMemo(() => {
     const set = new Set(STATUS_ORDER);
@@ -143,7 +155,7 @@ export default function AdminOrders() {
         title="Orders"
         subtitle={`${orders.length} order${orders.length === 1 ? "" : "s"} · ${formatINR(totalValue)} value (excluding cancelled).`}
         actions={
-          <Button as={Link} to={ROUTES.admin} variant="outline" size="sm">
+          <Button as={Link} to={ROUTES.adminDashboard} variant="outline" size="sm">
             Back to dashboard
           </Button>
         }

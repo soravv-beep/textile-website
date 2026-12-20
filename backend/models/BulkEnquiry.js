@@ -137,8 +137,18 @@ const bulkEnquirySchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["new", "contacted", "quoted", "converted", "closed"],
+      enum: ["new", "contacted", "quoted", "won", "lost", "converted", "closed"],
       default: "new",
+    },
+    adminNotes: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    updatedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
     },
   },
   { timestamps: true }

@@ -171,13 +171,13 @@ export const getSingleContactEnquiry = async (req, res) => {
   }
 };
 
-// @desc    Update contact enquiry status
+// @desc    Update contact enquiry status & notes
 // @route   PATCH /api/contact-enquiry/admin/:id/status
 // @access  Admin
 export const updateContactEnquiryStatus = async (req, res) => {
   try {
     const { id } = req.params;
-    const { status } = req.body;
+    const { status, adminNotes, notes } = req.body;
 
     const allowedStatuses = ["new", "contacted", "resolved", "closed"];
 
@@ -188,16 +188,21 @@ export const updateContactEnquiryStatus = async (req, res) => {
       });
     }
 
-    if (!allowedStatuses.includes(status)) {
+    if (status !== undefined && !allowedStatuses.includes(status)) {
       return res.status(400).json({
         success: false,
         message: "Invalid enquiry status",
       });
     }
 
+    const updates = {};
+    if (status !== undefined) updates.status = status;
+    if (adminNotes !== undefined) updates.adminNotes = String(adminNotes);
+    else if (notes !== undefined) updates.adminNotes = String(notes);
+
     const enquiry = await ContactEnquiry.findByIdAndUpdate(
       id,
-      { status },
+      updates,
       { new: true, runValidators: true }
     );
 

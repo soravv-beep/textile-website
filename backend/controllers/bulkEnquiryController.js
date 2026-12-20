@@ -225,34 +225,32 @@ export const getSingleBulkEnquiry = async (req, res) => {
 };
 
 // PATCH /api/bulk-enquiry/admin/:id/status
-// Admin: Update Enquiry Status
+// Admin: Update Enquiry Status & Notes
 export const updateBulkEnquiryStatus = async (req, res) => {
   try {
-    const { status } = req.body;
+    const { status, adminNotes, notes } = req.body;
 
     const allowedStatuses = [
       "new",
       "contacted",
       "quoted",
+      "won",
+      "lost",
       "converted",
       "closed",
     ];
 
-    if (!allowedStatuses.includes(status)) {
+    if (status !== undefined && !allowedStatuses.includes(status)) {
       return res.status(400).json({
         success: false,
         message: "Invalid enquiry status",
       });
     }
 
-    if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid enquiry ID",
-      });
-    }
-
-    const enquiry = await BulkEnquiry.findById(req.params.id);
+    const idOrRef = req.params.id;
+    const enquiry = mongoose.isValidObjectId(idOrRef)
+      ? await BulkEnquiry.findById(idOrRef)
+      : await BulkEnquiry.findOne({ reference: idOrRef });
 
     if (!enquiry) {
       return res.status(404).json({
@@ -261,13 +259,23 @@ export const updateBulkEnquiryStatus = async (req, res) => {
       });
     }
 
-    enquiry.status = status;
+    if (status !== undefined) {
+      enquiry.status = status;
+    }
+    if (adminNotes !== undefined) {
+      enquiry.adminNotes = String(adminNotes);
+    } else if (notes !== undefined) {
+      enquiry.adminNotes = String(notes);
+    }
+    if (req.user?._id) {
+      enquiry.updatedBy = req.user._id;
+    }
 
     await enquiry.save();
 
     res.status(200).json({
       success: true,
-      message: "Enquiry status updated successfully",
+      message: "Enquiry updated successfully",
       enquiry,
     });
   } catch (error) {

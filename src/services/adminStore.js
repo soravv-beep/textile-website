@@ -26,6 +26,7 @@ import {
   JOURNAL_SWATCHES
 } from "../data/journalContent.js";
 import { journalPath, collectionPath } from "../constants/routes.js";
+import apiClient, { getAuthToken } from "./apiClient.js";
 
 const VERSION = 1;
 const STORAGE_PREFIX = "wovenhaat_admin_";
@@ -391,6 +392,186 @@ function toJournalPost(record) {
 let snapshot = null;
 const listeners = new Set();
 let storageBound = false;
+const backendState = {
+  products: null,
+  collections: null,
+  journal: null,
+  enquiries: null,
+};
+
+function isAdminSession() {
+  if (!getAuthToken()) return false;
+  const user = readJSON("wovenhaat_user");
+  return user?.role === "admin";
+}
+
+function normalizeBackendProduct(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const name = String(raw.name || "Untitled Product");
+  const images = Array.isArray(raw.images) && raw.images.length > 0
+    ? raw.images
+        .map((img) =>
+          typeof img === "string"
+            ? { url: img, alt: name }
+            : img?.url
+              ? { url: String(img.url), alt: String(img.alt || name) }
+              : null
+        )
+        .filter(Boolean)
+    : raw.image
+      ? [{ url: String(raw.image), alt: name }]
+      : [];
+  const categoryName =
+    typeof raw.category === "object" && raw.category !== null
+      ? String(raw.category.name || "")
+      : String(raw.category || "");
+  return {
+    id: raw._id || raw.catalogId || raw.id || raw.slug || `prod-${Date.now()}`,
+    _id: raw._id || null,
+    catalogId: raw.catalogId ?? null,
+    seed: false,
+    slug: String(raw.slug || raw._id || ""),
+    name,
+    category: categoryName,
+    shortDescription: String(raw.shortDescription || raw.description || ""),
+    description: String(raw.description || ""),
+    material: String(raw.material || raw.fabric?.material || ""),
+    care: String(raw.care || raw.fabric?.care || ""),
+    price: Number(raw.price) || 0,
+    oldPrice: raw.oldPrice ?? raw.compareAtPrice ?? null,
+    sizes: Array.isArray(raw.sizes) && raw.sizes.length ? raw.sizes : ["Standard"],
+    sizePrices: raw.sizePrices && typeof raw.sizePrices === "object" ? raw.sizePrices : {},
+    stock: Number(raw.stock) || 0,
+    badge: String(raw.badge || ""),
+    featured: !!raw.featured,
+    status: raw.status === "draft" ? "draft" : "published",
+    seoTitle: String(raw.seoTitle || ""),
+    seoDescription: String(raw.seoDescription || ""),
+    images,
+    color: String(raw.color || ""),
+    createdAt: raw.createdAt || null,
+    updatedAt: raw.updatedAt || null,
+  };
+}
+
+function normalizeBackendCollection(raw, index = 0) {
+  if (!raw || typeof raw !== "object") return null;
+  const type = ["category", "themed", "seasonal"].includes(raw.type)
+    ? raw.type
+    : raw.group === "Seasonal"
+      ? "seasonal"
+      : "themed";
+  return {
+    id: raw._id || raw.id || raw.slug || `col-${index}`,
+    _id: raw._id || null,
+    seed: false,
+    name: String(raw.name || "Untitled Collection"),
+    slug: String(raw.slug || raw._id || `col-${index}`),
+    description: String(raw.description || ""),
+    banner: String(raw.image || raw.banner || ""),
+    type,
+    productIds: Array.isArray(raw.productIds) ? raw.productIds : [],
+    order: Number(raw.order ?? index) || 0,
+    status: raw.status === "draft" ? "draft" : "published",
+    match: Array.isArray(raw.match) ? raw.match : [],
+    createdAt: raw.createdAt || null,
+    updatedAt: raw.updatedAt || null,
+  };
+}
+
+function normalizeBackendPost(raw, index = 0) {
+  if (!raw || typeof raw !== "object") return null;
+  const title = String(raw.title || "Untitled Story");
+  return {
+    id: raw._id || raw.slug || `post-${index}`,
+    _id: raw._id || null,
+    seed: false,
+    slug: String(raw.slug || raw._id || `post-${index}`),
+    title,
+    category: String(raw.category || "Colour Guides"),
+    label: String(raw.label || raw.category || "Colour Guides"),
+    excerpt: String(raw.excerpt || ""),
+    authorName: String(raw.author?.name || "WovenHaat Editorial"),
+    authorRole: String(raw.author?.role || "Editorial team"),
+    authorAvatar: String(raw.author?.avatar || ""),
+    date: String(raw.date || ""),
+    readMinutes: Number(raw.readMinutes) || 5,
+    featured: !!raw.featured,
+    cover: String(raw.cover || ""),
+    alt: String(raw.alt || title),
+    status: raw.status === "draft" ? "draft" : "published",
+    sections: (Array.isArray(raw.sections) ? raw.sections : []).map(normalizeSection),
+    tags: Array.isArray(raw.tags) ? raw.tags : [],
+    productIds: Array.isArray(raw.productIds) ? raw.productIds : [],
+    swatches: Array.isArray(raw.swatches) ? raw.swatches : [],
+    order: index,
+    createdAt: raw.createdAt || null,
+    updatedAt: raw.updatedAt || null,
+  };
+}
+
+function normalizeBackendEnquiry(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  return {
+    reference: String(raw.reference || raw._id || ""),
+    _id: raw._id || null,
+    payload: raw,
+    savedAt: raw.createdAt || "",
+    status: String(raw.status || "new"),
+    notes: String(raw.adminNotes || raw.notes || ""),
+    updatedAt: raw.updatedAt || "",
+  };
+}
+
+export function isBackendSynced(resource) {
+  return Array.isArray(backendState[resource]);
+}
+
+export async function syncAdminFromBackend({ force = false } = {}) {
+  if (!getAuthToken() || (!force && !isAdminSession())) return false;
+  try {
+    const [prodRes, colRes, postRes, enqRes] = await Promise.allSettled([
+      apiClient.get("/admin/products"),
+      apiClient.get("/admin/collections"),
+      apiClient.get("/admin/journal"),
+      apiClient.get("/admin/enquiries"),
+    ]);
+
+    if (prodRes.status === "fulfilled" && Array.isArray(prodRes.value?.products)) {
+      backendState.products = prodRes.value.products
+        .map(normalizeBackendProduct)
+        .filter(Boolean);
+    }
+
+    if (colRes.status === "fulfilled" && Array.isArray(colRes.value?.collections)) {
+      const apiCols = colRes.value.collections
+        .map((c, idx) => normalizeBackendCollection(c, idx))
+        .filter(Boolean);
+      const hasCategory = apiCols.some((c) => c.type === "category");
+      const seedCats = hasCategory
+        ? []
+        : seedCollectionRecords.filter((c) => c.type === "category");
+      backendState.collections = [...seedCats, ...apiCols];
+    }
+
+    if (postRes.status === "fulfilled" && Array.isArray(postRes.value?.posts)) {
+      backendState.journal = postRes.value.posts
+        .map((p, idx) => normalizeBackendPost(p, idx))
+        .filter(Boolean);
+    }
+
+    if (enqRes.status === "fulfilled" && Array.isArray(enqRes.value?.bulkEnquiries)) {
+      backendState.enquiries = enqRes.value.bulkEnquiries
+        .map(normalizeBackendEnquiry)
+        .filter(Boolean);
+    }
+
+    notify();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function buildSnapshot() {
   const productStore = loadStore(ADMIN_KEYS.products);
@@ -398,9 +579,16 @@ function buildSnapshot() {
   const journalStore = loadStore(ADMIN_KEYS.journal);
   const enquiryStore = loadMetaStore(ADMIN_KEYS.enquiries);
 
-  const mergedProductRecords = mergeRecords(seedProductRecords, productStore);
-  const mergedCollectionRecords = mergeRecords(seedCollectionRecords, collectionStore);
-  const mergedJournalRecords = mergeRecords(seedPostRecords, journalStore);
+  const useBackend = isAdminSession();
+  const mergedProductRecords = useBackend
+    ? (Array.isArray(backendState.products) ? backendState.products : mergeRecords(seedProductRecords, productStore))
+    : mergeRecords(seedProductRecords, productStore);
+  const mergedCollectionRecords = useBackend
+    ? (Array.isArray(backendState.collections) ? backendState.collections : mergeRecords(seedCollectionRecords, collectionStore))
+    : mergeRecords(seedCollectionRecords, collectionStore);
+  const mergedJournalRecords = useBackend
+    ? (Array.isArray(backendState.journal) ? backendState.journal : mergeRecords(seedPostRecords, journalStore))
+    : mergeRecords(seedPostRecords, journalStore);
 
   const seedProductById = new Map(seedCatalogProducts.map((p) => [String(p.id), p]));
   /* New admin products go first so they are visible on Shop without paging,
@@ -408,7 +596,9 @@ function buildSnapshot() {
   const publishedProducts = mergedProductRecords
     .filter((record) => record.status !== "draft")
     .sort((a, b) => Number(a.seed === false ? 0 : 1) - Number(b.seed === false ? 0 : 1))
-    .map((record) => toStorefrontProduct(record, seedProductById.get(String(record.id))));
+    .map((record) =>
+      toStorefrontProduct(record, seedProductById.get(String(record.catalogId ?? record.id)))
+    );
 
   const publishedCollections = mergedCollectionRecords
     .filter((record) => record.status !== "draft")
@@ -476,7 +666,7 @@ function buildSnapshot() {
 
   const bulkRaw = readJSON(BULK_ENQUIRY_KEY);
   const bulkList = Array.isArray(bulkRaw) ? bulkRaw.filter(isObject) : [];
-  const enquiries = bulkList
+  const localEnquiries = bulkList
     .map((entry, index) => {
       const reference = entry.reference || `ENQ-${index + 1}`;
       const meta = enquiryStore.overrides[reference] || {};
@@ -491,6 +681,15 @@ function buildSnapshot() {
       };
     })
     .reverse();
+
+  const enquiries = (() => {
+    if (!Array.isArray(backendState.enquiries)) return localEnquiries;
+    const seen = new Set(backendState.enquiries.map((e) => e.reference));
+    return [
+      ...backendState.enquiries,
+      ...localEnquiries.filter((e) => !seen.has(e.reference)),
+    ];
+  })();
 
   return {
     admin: {
@@ -541,9 +740,12 @@ export function subscribe(listener) {
   return () => listeners.delete(listener);
 }
 
-/** Force a re-read from storage (for example after a bulk enquiry is saved). */
+/** Force a re-read from storage / backend (for example after a bulk enquiry is saved). */
 export function refreshAdminData() {
   notify();
+  if (isAdminSession()) {
+    syncAdminFromBackend();
+  }
 }
 
 export function getSeedId(resource, id) {
@@ -576,6 +778,18 @@ function validateSlugUnique(list, slug, ignoreId) {
 }
 
 export async function createProduct(input) {
+  if (isAdminSession()) {
+    const data = await apiClient.post("/admin/products", {
+      ...input,
+      status: input.status === "draft" ? "draft" : "active",
+    });
+    const record = normalizeBackendProduct(data.product);
+    if (record) {
+      backendState.products = [record, ...(backendState.products || [])];
+      notify();
+      return { ...record };
+    }
+  }
   const store = loadStore(ADMIN_KEYS.products);
   const merged = mergeRecords(seedProductRecords, store);
   const slug = slugify(input.slug || input.name);
@@ -599,6 +813,20 @@ export async function createProduct(input) {
 }
 
 export async function updateProduct(id, input) {
+  if (isAdminSession()) {
+    const data = await apiClient.put(`/admin/products/${encodeURIComponent(id)}`, {
+      ...input,
+      status: input.status === "draft" ? "draft" : "active",
+    });
+    const record = normalizeBackendProduct(data.product);
+    if (record) {
+      backendState.products = (backendState.products || []).map((item) =>
+        String(item.id) === String(id) || String(item._id) === String(id) ? record : item
+      );
+      notify();
+      return { ...record };
+    }
+  }
   const store = loadStore(ADMIN_KEYS.products);
   const merged = mergeRecords(seedProductRecords, store);
   const current = merged.find((p) => String(p.id) === String(id));
@@ -631,6 +859,16 @@ export async function updateProduct(id, input) {
 }
 
 export async function removeProduct(id) {
+  if (isAdminSession()) {
+    await apiClient.delete(`/admin/products/${encodeURIComponent(id)}`);
+    if (Array.isArray(backendState.products)) {
+      backendState.products = backendState.products.filter(
+        (item) => String(item.id) !== String(id) && String(item._id) !== String(id)
+      );
+    }
+    notify();
+    return { id };
+  }
   const store = loadStore(ADMIN_KEYS.products);
   const key = String(id);
   store.overrides = Object.fromEntries(
@@ -647,6 +885,15 @@ export async function removeProduct(id) {
 }
 
 export async function duplicateProduct(id) {
+  if (isAdminSession()) {
+    const data = await apiClient.post(`/admin/products/${encodeURIComponent(id)}/duplicate`);
+    const record = normalizeBackendProduct(data.product);
+    if (record) {
+      backendState.products = [record, ...(backendState.products || [])];
+      notify();
+      return { ...record };
+    }
+  }
   const source = await getProduct(id);
   if (!source) throw new Error("Product not found.");
   const store = loadStore(ADMIN_KEYS.products);
@@ -676,6 +923,17 @@ export async function duplicateProduct(id) {
 }
 
 export async function bulkUpdateProducts(ids, patch) {
+  if (isAdminSession()) {
+    const apiPatch = {
+      ...patch,
+      ...(patch.status !== undefined
+        ? { status: patch.status === "draft" ? "draft" : "active" }
+        : {}),
+    };
+    const data = await apiClient.patch("/admin/products/bulk", { ids, patch: apiPatch });
+    await syncAdminFromBackend();
+    return { count: data.count ?? ids.length };
+  }
   const store = loadStore(ADMIN_KEYS.products);
   const merged = mergeRecords(seedProductRecords, store);
   const idSet = new Set(ids.map(String));
@@ -696,6 +954,11 @@ export async function bulkUpdateProducts(ids, patch) {
 }
 
 export async function bulkDeleteProducts(ids) {
+  if (isAdminSession()) {
+    const data = await apiClient.post("/admin/products/bulk-delete", { ids });
+    await syncAdminFromBackend();
+    return { count: data.count ?? ids.length };
+  }
   let count = 0;
   for (const id of ids) {
     await removeProduct(id);
@@ -717,6 +980,19 @@ export async function getCollection(id) {
 }
 
 export async function createCollection(input) {
+  if (isAdminSession() && input.type !== "category") {
+    const data = await apiClient.post("/admin/collections", {
+      ...input,
+      image: input.image || input.banner || "",
+      status: input.status === "draft" ? "draft" : "active",
+    });
+    const record = normalizeBackendCollection(data.collection);
+    if (record) {
+      backendState.collections = [record, ...(backendState.collections || [])];
+      notify();
+      return { ...record };
+    }
+  }
   const store = loadStore(ADMIN_KEYS.collections);
   const merged = mergeRecords(seedCollectionRecords, store);
   const slug = slugify(input.slug || input.name);
@@ -742,6 +1018,21 @@ export async function createCollection(input) {
 }
 
 export async function updateCollection(id, input) {
+  if (isAdminSession() && !String(id).startsWith("cat-")) {
+    const data = await apiClient.put(`/admin/collections/${encodeURIComponent(id)}`, {
+      ...input,
+      image: input.image || input.banner || "",
+      status: input.status === "draft" ? "draft" : "active",
+    });
+    const record = normalizeBackendCollection(data.collection);
+    if (record) {
+      backendState.collections = (backendState.collections || []).map((item) =>
+        String(item.id) === String(id) || String(item._id) === String(id) ? record : item
+      );
+      notify();
+      return { ...record };
+    }
+  }
   const store = loadStore(ADMIN_KEYS.collections);
   const merged = mergeRecords(seedCollectionRecords, store);
   const current = merged.find((c) => String(c.id) === String(id));
@@ -774,6 +1065,16 @@ export async function updateCollection(id, input) {
 }
 
 export async function removeCollection(id) {
+  if (isAdminSession() && !String(id).startsWith("cat-")) {
+    await apiClient.delete(`/admin/collections/${encodeURIComponent(id)}`);
+    if (Array.isArray(backendState.collections)) {
+      backendState.collections = backendState.collections.filter(
+        (item) => String(item.id) !== String(id) && String(item._id) !== String(id)
+      );
+    }
+    notify();
+    return { id };
+  }
   const store = loadStore(ADMIN_KEYS.collections);
   const key = String(id);
   store.overrides = Object.fromEntries(Object.entries(store.overrides).filter(([k]) => k !== key));
@@ -788,6 +1089,15 @@ export async function removeCollection(id) {
 }
 
 export async function duplicateCollection(id) {
+  if (isAdminSession() && !String(id).startsWith("cat-")) {
+    const data = await apiClient.post(`/admin/collections/${encodeURIComponent(id)}/duplicate`);
+    const record = normalizeBackendCollection(data.collection);
+    if (record) {
+      backendState.collections = [record, ...(backendState.collections || [])];
+      notify();
+      return { ...record };
+    }
+  }
   const source = await getCollection(id);
   if (!source) throw new Error("Collection not found.");
   const store = loadStore(ADMIN_KEYS.collections);
@@ -829,6 +1139,21 @@ export async function getPost(id) {
 }
 
 export async function createPost(input) {
+  if (isAdminSession()) {
+    const sections = (input.sections || []).map(normalizeSection);
+    const data = await apiClient.post("/admin/journal", {
+      ...input,
+      sections,
+      readMinutes: Number(input.readMinutes) || estimateReadMinutes(sections),
+      status: input.status === "draft" ? "draft" : "published",
+    });
+    const record = normalizeBackendPost(data.post);
+    if (record) {
+      backendState.journal = [record, ...(backendState.journal || [])];
+      notify();
+      return { ...record };
+    }
+  }
   const store = loadStore(ADMIN_KEYS.journal);
   const merged = mergeRecords(seedPostRecords, store);
   const slug = slugify(input.slug || input.title);
@@ -855,6 +1180,23 @@ export async function createPost(input) {
 }
 
 export async function updatePost(id, input) {
+  if (isAdminSession()) {
+    const sections = (input.sections || []).map(normalizeSection);
+    const data = await apiClient.put(`/admin/journal/${encodeURIComponent(id)}`, {
+      ...input,
+      sections,
+      readMinutes: Number(input.readMinutes) || estimateReadMinutes(sections),
+      status: input.status === "draft" ? "draft" : "published",
+    });
+    const record = normalizeBackendPost(data.post);
+    if (record) {
+      backendState.journal = (backendState.journal || []).map((item) =>
+        String(item.id) === String(id) || String(item._id) === String(id) ? record : item
+      );
+      notify();
+      return { ...record };
+    }
+  }
   const store = loadStore(ADMIN_KEYS.journal);
   const merged = mergeRecords(seedPostRecords, store);
   const current = merged.find((p) => String(p.id) === String(id));
@@ -887,6 +1229,16 @@ export async function updatePost(id, input) {
 }
 
 export async function removePost(id) {
+  if (isAdminSession()) {
+    await apiClient.delete(`/admin/journal/${encodeURIComponent(id)}`);
+    if (Array.isArray(backendState.journal)) {
+      backendState.journal = backendState.journal.filter(
+        (item) => String(item.id) !== String(id) && String(item._id) !== String(id)
+      );
+    }
+    notify();
+    return { id };
+  }
   const store = loadStore(ADMIN_KEYS.journal);
   const key = String(id);
   store.overrides = Object.fromEntries(Object.entries(store.overrides).filter(([k]) => k !== key));
@@ -901,6 +1253,15 @@ export async function removePost(id) {
 }
 
 export async function duplicatePost(id) {
+  if (isAdminSession()) {
+    const data = await apiClient.post(`/admin/journal/${encodeURIComponent(id)}/duplicate`);
+    const record = normalizeBackendPost(data.post);
+    if (record) {
+      backendState.journal = [record, ...(backendState.journal || [])];
+      notify();
+      return { ...record };
+    }
+  }
   const source = await getPost(id);
   if (!source) throw new Error("Post not found.");
   const store = loadStore(ADMIN_KEYS.journal);
@@ -942,6 +1303,26 @@ export async function getEnquiry(reference) {
 }
 
 export async function updateEnquiry(reference, patch) {
+  if (isAdminSession()) {
+    try {
+      const data = await apiClient.patch(`/admin/enquiries/${encodeURIComponent(reference)}`, {
+        status: patch.status,
+        adminNotes: patch.notes,
+      });
+      if (data?.enquiry) {
+        const updated = normalizeBackendEnquiry(data.enquiry);
+        if (Array.isArray(backendState.enquiries)) {
+          backendState.enquiries = backendState.enquiries.map((e) =>
+            e.reference === reference ? updated : e
+          );
+        }
+        notify();
+        return updated;
+      }
+    } catch {
+      /* fall through to local metadata store if enquiry exists only in localStorage */
+    }
+  }
   const store = loadMetaStore(ADMIN_KEYS.enquiries);
   const current = store.overrides[reference] || { status: "new", notes: "" };
   const status = ["new", "quoted", "won", "lost"].includes(patch.status)

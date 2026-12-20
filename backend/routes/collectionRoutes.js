@@ -2,10 +2,12 @@ import express from "express";
 
 import {
   getCollections,
+  getAdminCollections,
   getCollectionBySlug,
   createCollection,
   updateCollection,
   deleteCollection,
+  duplicateCollection,
 } from "../controllers/collectionController.js";
 
 import {
@@ -14,6 +16,10 @@ import {
 } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
+
+// Admin routes (declared before /:slug)
+router.get("/admin/all", protect, adminOnly, getAdminCollections);
+router.post("/admin/:id/duplicate", protect, adminOnly, duplicateCollection);
 
 // Public routes
 router.get("/", getCollections);

@@ -16,6 +16,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { ROUTES } from "../../constants/routes.js";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { Drawer } from "../../components/ui/Overlay.jsx";
+import { syncAdminFromBackend } from "../../services/adminStore.js";
 
 const ICON_PROPS = {
   viewBox: "0 0 24 24",
@@ -217,6 +218,13 @@ export default function AdminLayout() {
     setNavOpen(false);
     window.scrollTo({ top: 0, left: 0 });
   }, [pathname]);
+
+  /* Hydrate admin data from /api/admin/* when signed in as an admin. */
+  useEffect(() => {
+    if (user?.role === "admin") {
+      syncAdminFromBackend({ force: true });
+    }
+  }, [user?.role]);
 
   return (
     <div className="ad-layout">

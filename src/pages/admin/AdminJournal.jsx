@@ -126,7 +126,11 @@ function splitParagraphs(text) {
 function AdminJournalList() {
   const navigate = useNavigate();
   const location = useLocation();
-  const posts = useAdminData("journal");
+  const rawPosts = useAdminData("journal");
+  const posts = useMemo(
+    () => (Array.isArray(rawPosts) ? rawPosts.filter(Boolean) : []),
+    [rawPosts]
+  );
   const { toast, showToast, clearToast } = useAdminToast();
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
@@ -152,9 +156,9 @@ function AdminJournalList() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return posts.filter((post) => {
-      if (categoryFilter !== "All" && post.category !== categoryFilter) return false;
-      if (statusFilter !== "All" && (post.status || "published") !== statusFilter) return false;
-      if (q && !`${post.title} ${post.slug} ${post.excerpt}`.toLowerCase().includes(q)) return false;
+      if (categoryFilter !== "All" && post?.category !== categoryFilter) return false;
+      if (statusFilter !== "All" && (post?.status || "published") !== statusFilter) return false;
+      if (q && !`${post?.title || ""} ${post?.slug || ""} ${post?.excerpt || ""}`.toLowerCase().includes(q)) return false;
       return true;
     });
   }, [posts, search, categoryFilter, statusFilter]);

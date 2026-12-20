@@ -9659,6 +9659,7 @@ body.nav-locked { overflow: hidden; }
   padding: 10px var(--sp-5);
   font-family: var(--font-body); font-size: 0.88rem; color: var(--color-text);
   background: none; border: none; cursor: pointer; text-align: left;
+  text-decoration: none;
   border-left: 3px solid transparent;
   transition: background 0.15s, color 0.15s, border-color 0.15s;
   letter-spacing: 0.01em;

@@ -88,6 +88,24 @@ function ProtectedRoute({ children }) {
   return children;
 }
 
+/**
+ * AdminRoute — restricts /admin/* routes to authenticated users with role === "admin".
+ */
+function AdminRoute({ children }) {
+  const { isAuthenticated, user, authReady } = useAuth();
+  const location = useLocation();
+  if (!isAuthenticated) {
+    return <Navigate to={ROUTES.login} state={{ from: location.pathname }} replace />;
+  }
+  if (!authReady && user?.role !== "admin") {
+    return <PageLoading />;
+  }
+  if (user?.role !== "admin") {
+    return <Navigate to={ROUTES.account} replace />;
+  }
+  return children;
+}
+
 export default function App() {
   return (
     <AuthProvider>
@@ -136,9 +154,8 @@ export default function App() {
                     <Route path="*" element={<NotFound />} />
                 </Route>
 
-                {/* Admin routes — own shell (AdminLayout) outside the storefront Layout.
-                    TODO: admin routes have no session or role check yet; the admin guard is missing. */}
-                <Route element={<AdminLayout />}>
+                {/* Admin routes — own shell (AdminLayout) outside the storefront Layout, guarded by AdminRoute. */}
+                <Route element={<AdminRoute><AdminLayout /></AdminRoute>}>
                   <Route path={ROUTES.adminDashboard} element={withLoading(<AdminDashboard />)} />
                   <Route path={ROUTES.adminProducts} element={withLoading(<AdminProducts />)} />
                   <Route path={`${ROUTES.adminProducts}/*`} element={withLoading(<AdminProducts />)} />

@@ -3,7 +3,7 @@
  * (products, collections, journal, enquiries) and OrdersContext.
  * Every number is derived from real stored or seed data; nothing is invented.
  */
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import PageMeta from "../../components/PageMeta.jsx";
@@ -14,6 +14,7 @@ import { STATUS_LABELS, useOrders } from "../../context/OrdersContext.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { formatINR } from "../../utils/format.js";
 import { useAdminData } from "../../hooks/useAdminData.js";
+import apiClient from "../../services/apiClient.js";
 import { exportBackup, importBackup, resetToDemo } from "../../services/adminStore.js";
 import { AdminEmpty, AdminToast, ConfirmDialog } from "./AdminShared.jsx";
 import { focusPageHeading, useAdminToast } from "./useAdminToast.js";
@@ -64,13 +65,61 @@ function greetingFor(hour) {
   return "Good evening";
 }
 
+const getProductThumb = (product) => {
+  if (!product || typeof product !== "object") return "";
+  const first = Array.isArray(product.images) ? product.images[0] : null;
+  if (typeof first === "string") return first;
+  return first?.url || product.image || "";
+};
+
 export default function AdminDashboard() {
-  const products = useAdminData("products");
-  const collections = useAdminData("collections");
-  const journal = useAdminData("journal");
-  const enquiries = useAdminData("enquiries");
-  const { orders } = useOrders();
+  const rawProducts = useAdminData("products");
+  const rawCollections = useAdminData("collections");
+  const rawJournal = useAdminData("journal");
+  const rawEnquiries = useAdminData("enquiries");
+  const { orders: customerOrders, adminOrders, fetchAdminOrders } = useOrders();
   const { user } = useAuth();
+  const [dashboardApi, setDashboardApi] = useState(null);
+
+  const products = useMemo(
+    () => (Array.isArray(rawProducts) ? rawProducts.filter(Boolean) : []),
+    [rawProducts]
+  );
+  const collections = useMemo(
+    () => (Array.isArray(rawCollections) ? rawCollections.filter(Boolean) : []),
+    [rawCollections]
+  );
+  const journal = useMemo(
+    () => (Array.isArray(rawJournal) ? rawJournal.filter(Boolean) : []),
+    [rawJournal]
+  );
+  const enquiries = useMemo(
+    () => (Array.isArray(rawEnquiries) ? rawEnquiries.filter(Boolean) : []),
+    [rawEnquiries]
+  );
+  const orders = useMemo(() => {
+    const src = user?.role === "admin" && Array.isArray(adminOrders) ? adminOrders : customerOrders;
+    return Array.isArray(src) ? src.filter(Boolean) : [];
+  }, [user?.role, adminOrders, customerOrders]);
+
+  useEffect(() => {
+    if (user?.role !== "admin") return undefined;
+    let cancelled = false;
+    fetchAdminOrders();
+    apiClient
+      .get("/admin/dashboard")
+      .then((data) => {
+        if (!cancelled && data && typeof data === "object") {
+          setDashboardApi(data);
+        }
+      })
+      .catch(() => {
+        /* keep local/store metrics on transient failure */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.role, fetchAdminOrders]);
   const { toast, showToast, clearToast } = useAdminToast();
   const fileRef = useRef(null);
   const [busy, setBusy] = useState(false);
@@ -78,7 +127,7 @@ export default function AdminDashboard() {
 
   const today = useMemo(() => new Date(), []);
   const firstName =
-    user?.firstName || (user?.name ? user.name.trim().split(/\s+/)[0] : "") || "there";
+    user?.firstName || (user?.name ? String(user.name).trim().split(/\s+/)[0] : "") || "there";
   const greeting = `${greetingFor(today.getHours())}, ${firstName}`;
   const todayLong = today.toLocaleDateString("en-IN", {
     weekday: "long",
@@ -88,46 +137,83 @@ export default function AdminDashboard() {
   });
 
   const metrics = useMemo(() => {
-    const orderList = Array.isArray(orders) ? orders : [];
-    const activeOrders = orderList.filter((order) => order.status !== "cancelled");
-    const totalValue = activeOrders.reduce((sum, order) => sum + (Number(order.total) || 0), 0);
+    const apiStats = dashboardApi?.stats || null;
+    const orderList = orders;
+    const activeOrders = orderList.filter((order) => order?.status !== "cancelled");
+    const totalValue = activeOrders.reduce((sum, order) => sum + (Number(order?.total) || 0), 0);
+
+    const statusCountsMap = apiStats?.ordersByStatus && orderList.length === 0
+      ? apiStats.ordersByStatus
+      : null;
+
     const byStatus = STATUS_ORDER.map((status) => ({
       status,
-      count: orderList.filter((order) => order.status === status).length
+      count: statusCountsMap
+        ? Number(statusCountsMap[status]) || 0
+        : orderList.filter((order) => order?.status === status).length
     }))
       .filter((row) => row.count > 0)
       .map((row) => ({ ...row, label: statusLabel(row.status) }));
-    const lowStock = products
-      .filter((product) => (Number(product.stock) || 0) <= LOW_STOCK_THRESHOLD)
-      .sort((a, b) => (Number(a.stock) || 0) - (Number(b.stock) || 0));
-    const recentOrders = [...orderList]
-      .sort(
-        (a, b) =>
-          new Date(b.placedAt || b.createdAt || 0) - new Date(a.placedAt || a.createdAt || 0)
-      )
-      .slice(0, 5);
-    const recentProducts = [...products]
-      .sort((a, b) => {
-        const at = String(a.updatedAt || a.createdAt || "");
-        const bt = String(b.updatedAt || b.createdAt || "");
-        if (at !== bt) return bt.localeCompare(at);
-        return Number(b.id) - Number(a.id) || String(b.id).localeCompare(String(a.id));
-      })
-      .slice(0, 5);
-    const newEnquiries = enquiries.filter((enquiry) => (enquiry.status || "new") === "new");
+
+    const lowStock = products.length > 0
+      ? products
+          .filter((product) => (Number(product?.stock) || 0) <= LOW_STOCK_THRESHOLD)
+          .sort((a, b) => (Number(a?.stock) || 0) - (Number(b?.stock) || 0))
+      : Array.isArray(dashboardApi?.lowStockProducts)
+        ? dashboardApi.lowStockProducts.filter(Boolean)
+        : [];
+
+    const recentOrders = orderList.length > 0
+      ? [...orderList]
+          .sort(
+            (a, b) =>
+              new Date(b?.placedAt || b?.createdAt || 0).getTime() -
+              new Date(a?.placedAt || a?.createdAt || 0).getTime()
+          )
+          .slice(0, 5)
+      : Array.isArray(dashboardApi?.recentOrders)
+        ? dashboardApi.recentOrders.filter(Boolean).slice(0, 5)
+        : [];
+
+    const recentProducts = products.length > 0
+      ? [...products]
+          .sort((a, b) => {
+            const at = String(a?.updatedAt || a?.createdAt || "");
+            const bt = String(b?.updatedAt || b?.createdAt || "");
+            if (at !== bt) return bt.localeCompare(at);
+            const aId = Number(a?.id);
+            const bId = Number(b?.id);
+            if (Number.isFinite(aId) && Number.isFinite(bId) && aId !== bId) {
+              return bId - aId;
+            }
+            return String(b?.id ?? "").localeCompare(String(a?.id ?? ""));
+          })
+          .slice(0, 5)
+      : Array.isArray(dashboardApi?.recentProducts)
+        ? dashboardApi.recentProducts.filter(Boolean).slice(0, 5)
+        : [];
+
+    const newEnquiries = enquiries.length > 0
+      ? enquiries.filter((enquiry) => (enquiry?.status || "new") === "new")
+      : Array.isArray(dashboardApi?.recentEnquiries)
+        ? dashboardApi.recentEnquiries.filter((enquiry) => (enquiry?.status || "new") === "new")
+        : [];
+
     return {
+      apiStats,
       orderList,
       activeOrders,
-      totalValue,
+      totalValue: orderList.length > 0 ? totalValue : Number(apiStats?.totalRevenue) || 0,
       byStatus,
       lowStock,
       recentOrders,
       recentProducts,
       newEnquiries
     };
-  }, [orders, products, enquiries]);
+  }, [orders, products, enquiries, dashboardApi]);
 
   const {
+    apiStats,
     orderList,
     activeOrders,
     totalValue,
@@ -138,60 +224,75 @@ export default function AdminDashboard() {
     newEnquiries
   } = metrics;
 
-  const publishedProducts = products.filter((p) => (p.status || "published") === "published").length;
-  const draftProducts = products.length - publishedProducts;
-  const categoryCount = collections.filter((c) => c.type === "category").length;
-  const publishedPosts = journal.filter((p) => (p.status || "published") === "published").length;
+  const totalProductsCount = products.length || Number(apiStats?.totalProducts) || 0;
+  const publishedProducts = products.length > 0
+    ? products.filter((p) => (p?.status || "published") === "published").length
+    : Number(apiStats?.activeProducts) || 0;
+  const draftProducts = Math.max(0, totalProductsCount - publishedProducts);
+  const categoryCount = collections.filter((c) => c?.type === "category").length;
+  const totalCollectionsCount = collections.length || Number(apiStats?.totalCollections) || 0;
+  const totalJournalCount = journal.length || Number(apiStats?.totalJournalPosts) || 0;
+  const publishedPosts = journal.length > 0
+    ? journal.filter((p) => (p?.status || "published") === "published").length
+    : Number(apiStats?.publishedPosts) || 0;
+  const totalOrdersCount = orderList.length || Number(apiStats?.totalOrders) || 0;
+  const activeOrdersCount = orderList.length > 0
+    ? activeOrders.length
+    : Number(apiStats?.activeOrders) || 0;
+  const totalEnquiriesCount = enquiries.length || Number(apiStats?.totalEnquiries) || 0;
+  const newEnquiriesCount = enquiries.length > 0
+    ? newEnquiries.length
+    : Number(apiStats?.newEnquiries) || 0;
 
   const kpis = [
     {
       label: "Products",
-      value: String(products.length),
+      value: String(totalProductsCount),
       helper:
-        products.length > 0
+        totalProductsCount > 0
           ? `${publishedProducts} published · ${draftProducts} draft`
           : "No products yet",
       to: ROUTES.adminProducts
     },
     {
       label: "Collections",
-      value: String(collections.length),
+      value: String(totalCollectionsCount),
       helper:
-        collections.length > 0
-          ? `${categoryCount} ${categoryCount === 1 ? "category" : "categories"} · ${collections.length - categoryCount} edits`
+        totalCollectionsCount > 0
+          ? `${categoryCount} ${categoryCount === 1 ? "category" : "categories"} · ${Math.max(0, totalCollectionsCount - categoryCount)} edits`
           : "No collections yet",
       to: ROUTES.adminCollections
     },
     {
       label: "Journal posts",
-      value: String(journal.length),
+      value: String(totalJournalCount),
       helper:
-        journal.length > 0
-          ? `${publishedPosts} published · ${journal.length - publishedPosts} draft`
+        totalJournalCount > 0
+          ? `${publishedPosts} published · ${Math.max(0, totalJournalCount - publishedPosts)} draft`
           : "No posts yet",
       to: ROUTES.adminJournal
     },
     {
       label: "Orders",
-      value: String(orderList.length),
-      helper: orderList.length
-        ? `${activeOrders.length} active · ${orderList.length - activeOrders.length} cancelled`
+      value: String(totalOrdersCount),
+      helper: totalOrdersCount
+        ? `${activeOrdersCount} active · ${Math.max(0, totalOrdersCount - activeOrdersCount)} cancelled`
         : "No orders yet",
       to: ROUTES.adminOrders
     },
     {
       label: "Order value",
       value: formatINR(totalValue),
-      helper: activeOrders.length
-        ? `Average ${formatINR(Math.round(totalValue / activeOrders.length))} per active order`
+      helper: activeOrdersCount
+        ? `Average ${formatINR(Math.round(totalValue / activeOrdersCount))} per active order`
         : "No orders yet",
       to: ROUTES.adminOrders
     },
     {
       label: "New enquiries",
-      value: String(newEnquiries.length),
-      helper: enquiries.length
-        ? `${enquiries.length} total ${enquiries.length === 1 ? "enquiry" : "enquiries"}`
+      value: String(newEnquiriesCount),
+      helper: totalEnquiriesCount
+        ? `${totalEnquiriesCount} total ${totalEnquiriesCount === 1 ? "enquiry" : "enquiries"}`
         : "No enquiries yet",
       to: ROUTES.adminEnquiries
     }
@@ -300,7 +401,7 @@ export default function AdminDashboard() {
               Manage orders
             </Link>
           </div>
-          {orderList.length === 0 ? (
+          {byStatus.length === 0 ? (
             <AdminEmpty
               title="No orders yet"
               text="Orders placed on the storefront will show here by status."
@@ -391,34 +492,34 @@ export default function AdminDashboard() {
                       </tr>
                     </thead>
                     <tbody>
-                      {recentOrders.map((order) => (
-                        <tr key={order.id}>
+                      {recentOrders.map((order, idx) => (
+                        <tr key={order?.id || order?._id || idx}>
                           <th scope="row" className="ad-ordercell">
-                            <span className="ad-orderid">{order.id}</span>
+                            <span className="ad-orderid">{order?.id || order?.orderId || order?._id || "—"}</span>
                             <span className="ad-orderdate">
-                              {formatDay(order.placedAt || order.createdAt)}
+                              {formatDay(order?.placedAt || order?.createdAt)}
                             </span>
                           </th>
                           <td>
-                            <Tag tone={statusTone(order.status)}>{statusLabel(order.status)}</Tag>
+                            <Tag tone={statusTone(order?.status)}>{statusLabel(order?.status)}</Tag>
                           </td>
-                          <td className="ad-num">{formatINR(order.total || 0)}</td>
+                          <td className="ad-num">{formatINR(order?.total || 0)}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
                 <ul className="ad-mlist ad-mlist--orders" aria-label="Recent orders">
-                  {recentOrders.map((order) => (
-                    <li key={order.id}>
+                  {recentOrders.map((order, idx) => (
+                    <li key={order?.id || order?._id || idx}>
                       <Link to={ROUTES.adminOrders} className="ad-mcard">
                         <span className="ad-mcard__row">
-                          <span className="ad-mcard__id">{order.id}</span>
-                          <Tag tone={statusTone(order.status)}>{statusLabel(order.status)}</Tag>
+                          <span className="ad-mcard__id">{order?.id || order?.orderId || order?._id || "—"}</span>
+                          <Tag tone={statusTone(order?.status)}>{statusLabel(order?.status)}</Tag>
                         </span>
                         <span className="ad-mcard__row ad-mcard__row--sub">
-                          <span>{formatDay(order.placedAt || order.createdAt)}</span>
-                          <span className="ad-mcard__total">{formatINR(order.total || 0)}</span>
+                          <span>{formatDay(order?.placedAt || order?.createdAt)}</span>
+                          <span className="ad-mcard__total">{formatINR(order?.total || 0)}</span>
                         </span>
                       </Link>
                     </li>
@@ -450,14 +551,14 @@ export default function AdminDashboard() {
               />
             ) : (
               <ul className="ad-prodlist">
-                {recentProducts.map((product) => (
-                  <li key={product.id}>
+                {recentProducts.map((product, idx) => (
+                  <li key={product?.id || product?.slug || idx}>
                     <Link
-                      to={`${ROUTES.adminProducts}/${product.id}/edit`}
+                      to={`${ROUTES.adminProducts}/${product?.id}/edit`}
                       className="ad-prodrow"
                     >
                       <img
-                        src={product.images?.[0]?.url}
+                        src={getProductThumb(product)}
                         alt=""
                         className="ad-prodrow__thumb"
                         width="48"
@@ -465,11 +566,11 @@ export default function AdminDashboard() {
                         loading="lazy"
                       />
                       <span className="ad-prodrow__info">
-                        <span className="ad-prodrow__name">{product.name}</span>
-                        <span className="ad-prodrow__price">{formatINR(product.price)}</span>
+                        <span className="ad-prodrow__name">{product?.name || "Untitled"}</span>
+                        <span className="ad-prodrow__price">{formatINR(product?.price || 0)}</span>
                       </span>
-                      <Tag tone={product.status === "draft" ? "outline" : "eco"}>
-                        {product.status === "draft" ? "Draft" : "Published"}
+                      <Tag tone={product?.status === "draft" ? "outline" : "eco"}>
+                        {product?.status === "draft" ? "Draft" : "Published"}
                       </Tag>
                     </Link>
                   </li>
@@ -502,16 +603,16 @@ export default function AdminDashboard() {
               />
             ) : (
               <ul className="ad-prodlist">
-                {lowStock.slice(0, 5).map((product) => {
-                  const stock = Number(product.stock) || 0;
+                {lowStock.slice(0, 5).map((product, idx) => {
+                  const stock = Number(product?.stock) || 0;
                   return (
-                    <li key={product.id}>
+                    <li key={product?.id || product?.slug || idx}>
                       <Link
-                        to={`${ROUTES.adminProducts}/${product.id}/edit`}
+                        to={`${ROUTES.adminProducts}/${product?.id}/edit`}
                         className="ad-prodrow"
                       >
                         <img
-                          src={product.images?.[0]?.url}
+                          src={getProductThumb(product)}
                           alt=""
                           className="ad-prodrow__thumb"
                           width="48"
@@ -519,8 +620,8 @@ export default function AdminDashboard() {
                           loading="lazy"
                         />
                         <span className="ad-prodrow__info">
-                          <span className="ad-prodrow__name">{product.name}</span>
-                          <span className="ad-prodrow__price">{product.category}</span>
+                          <span className="ad-prodrow__name">{product?.name || "Untitled"}</span>
+                          <span className="ad-prodrow__price">{product?.category || "—"}</span>
                         </span>
                         <Tag tone={stock === 0 ? "outline" : "orange"}>
                           {stock === 0 ? "Out of stock" : `${stock} left`}
@@ -555,18 +656,19 @@ export default function AdminDashboard() {
               />
             ) : (
               <ul className="ad-prodlist">
-                {newEnquiries.slice(0, 4).map((enquiry) => {
-                  const payload = enquiry.payload || {};
+                {newEnquiries.slice(0, 4).map((enquiry, idx) => {
+                  const payload = enquiry?.payload || enquiry || {};
+                  const ref = enquiry?.reference || payload?.reference || `ENQ-${idx + 1}`;
                   return (
-                    <li key={enquiry.reference}>
+                    <li key={ref}>
                       <Link to={ROUTES.adminEnquiries} className="ad-prodrow">
                         <span className="ad-prodrow__thumb ad-prodrow__thumb--badge" aria-hidden="true">
-                          {(payload.company || "E").slice(0, 1).toUpperCase()}
+                          {String(payload?.company || ref || "E").slice(0, 1).toUpperCase()}
                         </span>
                         <span className="ad-prodrow__info">
-                          <span className="ad-prodrow__name">{payload.company || enquiry.reference}</span>
+                          <span className="ad-prodrow__name">{payload?.company || ref}</span>
                           <span className="ad-prodrow__price">
-                            {enquiry.reference} · {payload.productType || "Bulk enquiry"}
+                            {ref} · {payload?.productType || "Bulk enquiry"}
                           </span>
                         </span>
                         <Tag tone="tan">New</Tag>

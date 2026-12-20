@@ -69,7 +69,11 @@ function getCollectionIdFromPath(pathname) {
 function AdminCollectionList() {
   const navigate = useNavigate();
   const location = useLocation();
-  const collections = useAdminData("collections");
+  const rawCollections = useAdminData("collections");
+  const collections = useMemo(
+    () => (Array.isArray(rawCollections) ? rawCollections.filter(Boolean) : []),
+    [rawCollections]
+  );
   const { toast, showToast, clearToast } = useAdminToast();
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("All");
@@ -89,11 +93,11 @@ function AdminCollectionList() {
     const q = search.trim().toLowerCase();
     return collections
       .filter((c) => {
-        if (typeFilter !== "All" && c.type !== typeFilter) return false;
-        if (q && !`${c.name} ${c.slug} ${c.description}`.toLowerCase().includes(q)) return false;
+        if (typeFilter !== "All" && c?.type !== typeFilter) return false;
+        if (q && !`${c?.name || ""} ${c?.slug || ""} ${c?.description || ""}`.toLowerCase().includes(q)) return false;
         return true;
       })
-      .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+      .sort((a, b) => (Number(a?.order) || 0) - (Number(b?.order) || 0));
   }, [collections, search, typeFilter]);
 
   const handleDelete = async () => {

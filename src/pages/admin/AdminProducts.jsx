@@ -94,8 +94,16 @@ function getProductIdFromPath(pathname) {
 function AdminProductList() {
   const navigate = useNavigate();
   const location = useLocation();
-  const products = useAdminData("products");
-  const collections = useAdminData("collections");
+  const rawProducts = useAdminData("products");
+  const rawCollections = useAdminData("collections");
+  const products = useMemo(
+    () => (Array.isArray(rawProducts) ? rawProducts.filter(Boolean) : []),
+    [rawProducts]
+  );
+  const collections = useMemo(
+    () => (Array.isArray(rawCollections) ? rawCollections.filter(Boolean) : []),
+    [rawCollections]
+  );
   const { toast, showToast, clearToast } = useAdminToast();
 
   const [search, setSearch] = useState("");
@@ -118,19 +126,19 @@ function AdminProductList() {
   }, [location.state, location.pathname, navigate, showToast]);
 
   const categoryOptions = useMemo(() => {
-    const set = new Set(collections.filter((c) => c.type === "category").map((c) => c.name));
-    products.forEach((p) => p.category && set.add(p.category));
+    const set = new Set(collections.filter((c) => c?.type === "category" && c?.name).map((c) => c.name));
+    products.forEach((p) => p?.category && set.add(p.category));
     return ["All", ...Array.from(set).sort()];
   }, [collections, products]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = products.filter((product) => {
-      const hay = `${product.name} ${product.slug} ${product.category}`.toLowerCase();
+      const hay = `${product?.name || ""} ${product?.slug || ""} ${product?.category || ""}`.toLowerCase();
       if (q && !hay.includes(q)) return false;
-      if (categoryFilter !== "All" && product.category !== categoryFilter) return false;
-      if (statusFilter !== "All" && (product.status || "published") !== statusFilter) return false;
-      const stock = Number(product.stock) || 0;
+      if (categoryFilter !== "All" && product?.category !== categoryFilter) return false;
+      if (statusFilter !== "All" && (product?.status || "published") !== statusFilter) return false;
+      const stock = Number(product?.stock) || 0;
       if (stockFilter === "low" && !(stock > 0 && stock <= LOW_STOCK)) return false;
       if (stockFilter === "out" && stock !== 0) return false;
       if (stockFilter === "in" && stock <= 0) return false;
@@ -139,22 +147,22 @@ function AdminProductList() {
     const sorted = [...list];
     switch (sortBy) {
       case "name-desc":
-        sorted.sort((a, b) => b.name.localeCompare(a.name));
+        sorted.sort((a, b) => String(b?.name || "").localeCompare(String(a?.name || "")));
         break;
       case "price-asc":
-        sorted.sort((a, b) => (Number(a.price) || 0) - (Number(b.price) || 0));
+        sorted.sort((a, b) => (Number(a?.price) || 0) - (Number(b?.price) || 0));
         break;
       case "price-desc":
-        sorted.sort((a, b) => (Number(b.price) || 0) - (Number(a.price) || 0));
+        sorted.sort((a, b) => (Number(b?.price) || 0) - (Number(a?.price) || 0));
         break;
       case "stock-asc":
-        sorted.sort((a, b) => (Number(a.stock) || 0) - (Number(b.stock) || 0));
+        sorted.sort((a, b) => (Number(a?.stock) || 0) - (Number(b?.stock) || 0));
         break;
       case "updated":
-        sorted.sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
+        sorted.sort((a, b) => String(b?.updatedAt || "").localeCompare(String(a?.updatedAt || "")));
         break;
       default:
-        sorted.sort((a, b) => a.name.localeCompare(b.name));
+        sorted.sort((a, b) => String(a?.name || "").localeCompare(String(b?.name || "")));
     }
     return sorted;
   }, [products, search, categoryFilter, statusFilter, stockFilter, sortBy]);

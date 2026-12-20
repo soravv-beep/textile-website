@@ -6,9 +6,21 @@ The admin area stores its changes in browser `localStorage` under versioned keys
 `src/data` is never modified, so **Reset to demo data** always brings back the
 original catalogue.
 
-Run the app with `npm run dev` and open `http://127.0.0.1:5173/admin`.
-Admin routes are not guarded by a login yet (existing auth behaviour is
-unchanged), so every screen opens directly.
+Run the backend (`npm --prefix backend run dev`) and frontend (`npm run dev`), then open `http://localhost:5173/login` and sign in with an admin account before visiting `http://localhost:5173/admin`.
+
+## Admin Login Credentials (Local / Dev)
+
+Admin routes (`/admin/*`) are protected by `AdminRoute` and require a signed-in user with `role: "admin"`.
+
+- **Email / Password Admin:**
+  - **Email:** `admin@wovenhaat.com`
+  - **Password:** `AdminWovenHaat2026!`
+- **Google OAuth Admin:**
+  - **Email:** `kasabeviraj@gmail.com` (Sign in with Google on `/login`)
+- **Create or Promote an Admin via Script:**
+  - Configure `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `backend/.env` and run `node scripts/createAdmin.js` inside `backend/` (if the email already exists in MongoDB, the script promotes its `role` to `"admin"`).
+
+Once signed in as an admin, open `/account` and click **Admin Dashboard** in the sidebar (or navigate directly to `http://localhost:5173/admin`). Changes persist to MongoDB via `/api/admin/*` when authenticated as an admin, with `localStorage` fallback in offline/demo mode.
 
 ## 1. Dashboard (/admin)
 

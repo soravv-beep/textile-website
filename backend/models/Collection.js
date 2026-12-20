@@ -20,7 +20,13 @@ const collectionSchema = new mongoose.Schema(
     group: {
       type: String,
       enum: ["Themed", "Seasonal"],
-      required: true,
+      default: "Themed",
+    },
+
+    type: {
+      type: String,
+      enum: ["category", "themed", "seasonal"],
+      default: "themed",
     },
 
     image: {
@@ -36,6 +42,16 @@ const collectionSchema = new mongoose.Schema(
     match: {
       type: [String],
       default: [],
+    },
+
+    productIds: {
+      type: [mongoose.Schema.Types.Mixed],
+      default: [],
+    },
+
+    order: {
+      type: Number,
+      default: 0,
     },
 
     status: {

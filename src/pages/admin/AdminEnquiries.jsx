@@ -86,7 +86,11 @@ function attachmentNames(payload) {
 }
 
 export default function AdminEnquiries() {
-  const enquiries = useAdminData("enquiries");
+  const rawEnquiries = useAdminData("enquiries");
+  const enquiries = useMemo(
+    () => (Array.isArray(rawEnquiries) ? rawEnquiries.filter(Boolean) : []),
+    [rawEnquiries]
+  );
   const { toast, showToast, clearToast } = useAdminToast();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -119,10 +123,10 @@ export default function AdminEnquiries() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = enquiries.filter((enq) => {
-      if (statusFilter !== "All" && (enq.status || "new") !== statusFilter) return false;
+      if (statusFilter !== "All" && (enq?.status || "new") !== statusFilter) return false;
       if (!q) return true;
-      const p = enq.payload || {};
-      return `${enq.reference} ${p.company || ""} ${p.contactName || ""} ${p.productType || ""} ${p.email || ""}`
+      const p = enq?.payload || {};
+      return `${enq?.reference || ""} ${p.company || ""} ${p.contactName || ""} ${p.productType || ""} ${p.email || ""}`
         .toLowerCase()
         .includes(q);
     });
