@@ -14,7 +14,7 @@ import CollectionCategories from "../components/collections/CollectionCategories
 import ProductBrowser from "../components/shop/ProductBrowser.jsx";
 import { ROUTES } from "../constants/routes.js";
 import { imageUrls } from "../data/catalog.js";
-import { useStorefrontData } from "../hooks/useAdminData.js";
+import { useShop } from "../context/shopContext.js";
 
 const CollectionCard = ({ collection }) => (
   <Link to={`${ROUTES.collections}/${collection.slug}`} className="collection-card">
@@ -34,7 +34,7 @@ export default function Collections() {
   const { slug } = useParams();
   const { hash } = useLocation();
   const [searchParams] = useSearchParams();
-  const { categories, collections, products } = useStorefrontData();
+  const { products, categories, collections } = useShop();
 
   if (!slug) {
     const anchor = hash.replace("#", "");

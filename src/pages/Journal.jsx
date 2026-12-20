@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
 import PageMeta from "../components/PageMeta.jsx";
@@ -10,20 +10,107 @@ import Newsletter from "../components/sections/Newsletter.jsx";
 import JournalCard from "../components/common/JournalCard.jsx";
 import { journalPath } from "../constants/routes.js";
 import { useStorefrontData } from "../hooks/useAdminData.js";
+import { ADMIN_KEYS } from "../services/adminStore.js";
+import apiClient from "../services/apiClient.js";
+
+function mergeJournalWithAdmin(apiList, adminList) {
+  if (!apiList) return adminList;
+  let raw = null;
+  try {
+    const stored = localStorage.getItem(ADMIN_KEYS.journal);
+    raw = stored ? JSON.parse(stored) : null;
+  } catch {
+    raw = null;
+  }
+  if (!raw || raw.version !== 1) return apiList;
+
+  const deleted = new Set((raw.deleted || []).map(String));
+  const overridden = new Set(Object.keys(raw.overrides || {}));
+  const additionSlugs = new Set(
+    (raw.additions || []).map((entry) => entry?.slug).filter(Boolean)
+  );
+  const adminBySlug = new Map(adminList.map((post) => [post.slug, post]));
+
+  const merged = apiList
+    .map((post) => {
+      const slug = post.slug;
+      const id = String(post.id ?? slug);
+      if (deleted.has(slug) || deleted.has(id)) return null;
+      if (overridden.has(slug) || overridden.has(id)) {
+        return adminBySlug.get(slug) || null;
+      }
+      return post;
+    })
+    .filter(Boolean);
+
+  const seenSlugs = new Set(merged.map((post) => post.slug));
+  const additions = adminList.filter(
+    (post) => additionSlugs.has(post.slug) && !seenSlugs.has(post.slug)
+  );
+
+  return [...additions, ...merged];
+}
+
+function normalizePost(raw, fallbackList) {
+  if (!raw) return null;
+  const fallback = fallbackList.find((p) => p.slug === raw.slug);
+  const defaultAvatar = fallbackList[0]?.author?.avatar || "";
+  return {
+    ...fallback,
+    ...raw,
+    to: raw.to || journalPath(raw.slug),
+    alt: raw.alt || raw.title || "",
+    tags: Array.isArray(raw.tags) ? raw.tags : [],
+    author: {
+      name: raw.author?.name || fallback?.author?.name || "WovenHaat Studio",
+      role: raw.author?.role || fallback?.author?.role || "Editorial",
+      avatar: raw.author?.avatar || fallback?.author?.avatar || defaultAvatar,
+    },
+  };
+}
 
 export default function Journal() {
   const [selectedCategory, setSelectedCategory] = useState("All Stories");
   const [searchQuery, setSearchQuery] = useState("");
-  const { journalPosts, journalCategories } = useStorefrontData();
+  const { journalPosts: adminPosts, journalCategories: adminCategories } = useStorefrontData();
+  const [apiPosts, setApiPosts] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiClient
+      .get("/journal")
+      .then((data) => {
+        if (!cancelled && Array.isArray(data?.posts) && data.posts.length > 0) {
+          setApiPosts(data.posts.map((p) => normalizePost(p, adminPosts)).filter(Boolean));
+        }
+      })
+      .catch(() => {
+        /* retain adminStore / static fallback journalPosts */
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const posts = useMemo(
+    () => mergeJournalWithAdmin(apiPosts, adminPosts),
+    [apiPosts, adminPosts]
+  );
+
+  const journalCategories = useMemo(
+    () => [...new Set([...adminCategories, ...posts.map((p) => p.category).filter(Boolean)])],
+    [adminCategories, posts]
+  );
 
   const featuredPost = useMemo(
-    () => journalPosts.find((p) => p.featured) || journalPosts[0],
-    [journalPosts]
+    () => posts.find((p) => p.featured) || posts[0],
+    [posts]
   );
 
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return journalPosts.filter((post) => {
+    return posts.filter((post) => {
       const matchCategory =
         selectedCategory === "All Stories" || post.category === selectedCategory;
       const matchSearch =
@@ -33,7 +120,7 @@ export default function Journal() {
         (post.tags || []).some((t) => t.toLowerCase().includes(q));
       return matchCategory && matchSearch;
     });
-  }, [journalPosts, selectedCategory, searchQuery]);
+  }, [posts, selectedCategory, searchQuery]);
 
   return (
     <>

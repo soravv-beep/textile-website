@@ -13,7 +13,6 @@ import { Plus, Star, X } from "lucide-react";
 
 import PageMeta from "../components/PageMeta.jsx";
 import { ROUTES, productPath } from "../constants/routes.js";
-import { useStorefrontData } from "../hooks/useAdminData.js";
 import { useShop } from "../context/shopContext.js";
 import { formatINR } from "../utils/format.js";
 import { getUnitPrice } from "../utils/shop.js";
@@ -35,8 +34,7 @@ const TEXT_ROWS = [
   { key: "description", label: "About", get: (p) => p.description }
 ];
 
-function EmptyCompare() {
-  const { categories } = useStorefrontData();
+function EmptyCompare({ categories }) {
   /* Three arch-topped category photos for the empty state (existing assets). */
   const emptyImages = ["rugs", "throws", "cushions"]
     .map((slug) => categories.find((c) => c.slug === slug))
@@ -61,12 +59,14 @@ function EmptyCompare() {
 }
 
 export default function Compare() {
-  const { compare, toggleCompare, clearCompare, addToCart } = useShop();
-  const { products } = useStorefrontData();
-  const productById = useMemo(() => new Map(products.map((product) => [product.id, product])), [products]);
+  const { products, categories, compare, toggleCompare, clearCompare, addToCart } = useShop();
   const [diffOnly, setDiffOnly] = useState(false);
   const [sizeById, setSizeById] = useState({});
 
+  const productById = useMemo(
+    () => new Map(products.map((product) => [product.id, product])),
+    [products]
+  );
   const items = useMemo(() => compare.map((id) => productById.get(id)).filter(Boolean), [compare, productById]);
   const sizeOf = (product) => sizeById[product.id] || product.sizes[0];
   const emptySlots = Math.max(0, MAX_SLOTS - items.length);
@@ -103,7 +103,7 @@ export default function Compare() {
         </div>
 
         {items.length === 0 ? (
-          <EmptyCompare />
+          <EmptyCompare categories={categories} />
         ) : (
           <section className="cmp" aria-label="Product comparison">
             <div className="cmp__toolbar">

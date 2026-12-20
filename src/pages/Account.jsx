@@ -784,7 +784,7 @@ function OrdersTab({ orders }) {
     <div className="ac-panel">
       <h2 className="ac-panel__title">My Orders</h2>
       <div className="ac-orders-list">
-        {[...orders].reverse().map((o) => {
+        {orders.map((o) => {
           const items = o.items || [];
           const thumbs = items.filter((it) => it.image).slice(0, 3);
           const extra = items.length - thumbs.length;
@@ -924,11 +924,11 @@ function AddressesTab() {
   const openAdd = (e) => { openerRef.current = e.currentTarget; setModal("add"); };
   const openEdit = (a) => (e) => { openerRef.current = e.currentTarget; setModal(a); };
 
-  const handleSave = (formData) => {
+  const handleSave = async (formData) => {
     if (modal?.id) {
-      updateAddress(modal.id, formData);
+      await updateAddress(modal.id, formData);
     } else {
-      addAddress(formData);
+      await addAddress(formData);
     }
     setModal(null);
   };

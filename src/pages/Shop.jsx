@@ -10,11 +10,9 @@ import ProductBrowser from "../components/shop/ProductBrowser.jsx";
 import ProductGrid from "../components/product/ProductGrid.jsx";
 import SectionHeading from "../components/ui/SectionHeading.jsx";
 import Newsletter from "../components/sections/Newsletter.jsx";
-import { useStorefrontData } from "../hooks/useAdminData.js";
 import { useShop } from "../context/shopContext.js";
 
 export default function Shop() {
-  const { products } = useStorefrontData();
   const [params] = useSearchParams();
   const search = params.get("q") || params.get("search") || "";
   const category = params.get("category") || "";
@@ -38,7 +36,7 @@ export default function Shop() {
   if (rating) initialFilters.rating = rating;
   if (sort) initialFilters.sort = sort;
 
-  const { cards, cardHandlers } = useShop();
+  const { products, cards, cardHandlers } = useShop();
 
   // Filter sale products dynamically from existing product data
   const saleProducts = products.filter(

@@ -397,7 +397,7 @@ function OrderCard({ order, onReorder, onCancel }) {
                   </Button>
                 )}
                 {["pending", "confirmed"].includes(order.status) && (
-                  <button className="ord-cancel-btn" onClick={() => onCancel?.(order.id)}>Cancel Order</button>
+                  <button className="ord-cancel-btn" id={`cancel-${order.id}`} onClick={() => onCancel?.(order.id)}>Cancel Order</button>
                 )}
                 <Button variant="ghost" size="sm">
                   <EyeIcon /> View Details
@@ -528,7 +528,7 @@ export default function OrdersPage() {
                       No {filter === "all" ? "" : filter} orders found.
                     </motion.div>
                   ) : (
-                    [...filtered].reverse().map((o, idx) => (
+                    filtered.map((o) => (
                       <OrderCard key={o.id} order={o} onReorder={handleReorder} onCancel={handleCancel} />
                     ))
                   )}

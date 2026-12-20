@@ -37,8 +37,7 @@ import { ROUTES, SOCIALS } from "../constants/routes.js";
 
 function Bestsellers() {
   // Same shared <ProductCard /> and cart / wishlist state as the Shop page.
-  const { cards, cardHandlers } = useShop();
-  const { products } = useStorefrontData();
+  const { products, cards, cardHandlers } = useShop();
   const bestsellers = products.filter((product) => product.badge === "Bestseller").slice(0, 4);
 
   return (
