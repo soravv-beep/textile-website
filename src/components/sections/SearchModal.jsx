@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { Link } from "react-router-dom";
-import { products } from "../../data/catalog.js";
+import { useStorefrontData } from "../../hooks/useAdminData.js";
 import { productPath } from "../../constants/routes.js";
 import { formatINR } from "../../utils/format.js";
 import Overlay from "../ui/Overlay.jsx";
@@ -11,6 +11,7 @@ import Overlay from "../ui/Overlay.jsx";
  * hidden scrollbars, square product cards, and single modal close icon.
  */
 export default function SearchModal({ open, onClose }) {
+  const { products } = useStorefrontData();
   const [query, setQuery] = useState("");
   const [showResults, setShowResults] = useState(false);
   const [recentSearches, setRecentSearches] = useState(() => {
@@ -82,14 +83,14 @@ export default function SearchModal({ open, onClose }) {
         `${p.name} ${p.category} ${p.material} ${p.color}`.toLowerCase().includes(term)
       )
       .slice(0, 4);
-  }, [query]);
+  }, [query, products]);
 
   const filteredProducts = getFilteredProducts();
 
   // Get trending/bestseller products for initial state (4 items for single row)
   const trendingProducts = useMemo(
     () => products.filter((p) => p.badge === "Bestseller").slice(0, 4),
-    []
+    [products]
   );
 
   return (

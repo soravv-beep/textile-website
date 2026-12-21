@@ -1,91 +1,39 @@
 /**
  * OrdersContext — order history management for WovenHaat.
  *
- * Provides: { orders, placeOrder, getOrder, cancelOrder }
- * Orders are persisted in localStorage (replace with API later).
+ * Provides: { orders, loading, placeOrder, getOrder, cancelOrder, refreshOrders, updateStatus }
+ * Connects to /api/orders when authenticated, with localStorage fallback for offline/guest mode.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useAuth } from "./AuthContext.jsx";
+import apiClient from "../services/apiClient.js";
 
 const OrdersContext = createContext(null);
 const STORAGE_KEY = "wovenhaat_orders";
 
-/** Dummy orders for Order Tracking and Account page review. */
-const DUMMY_ORDERS = [
-  {
-    id: "WH-2024-DM01",
-    items: [
-      { slug: "bhujodi-terracotta-rug", name: "Bhujodi Terracotta Handloom Rug", price: 12499, qty: 1,
-        image: "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=80&auto=format&fit=crop" },
-      { slug: "coral-loom-cushion-set", name: "Coral Loom Cushion Cover Set", price: 2490, qty: 2,
-        image: "https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=80&auto=format&fit=crop" },
-    ],
-    shippingAddress: { fullName: "Manav Chotai", phone: "9876543210", address1: "Plot 14, Sector 29", address2: "Industrial Area", city: "Panipat", state: "Haryana", pincode: "132103" },
-    paymentMethod: "card",
-    subtotal: 17479, shippingCost: 0, total: 17479,
-    status: "shipped",
-    placedAt:  new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
-    createdAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
-    estimatedDelivery: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString(),
-    trackingNumber: "TRACK1234567890",
-    timeline: [
-      { status: "confirmed",  label: "Order Confirmed", time: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString() },
-      { status: "processing", label: "Processing",      time: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString() },
-      { status: "shipped",    label: "Shipped",         time: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString() },
-    ],
-  },
-  {
-    id: "WH-2024-DM02",
-    items: [
-      { slug: "mocha-handloom-throw", name: "Mocha Handloom Throw", price: 3450, qty: 1,
-        image: "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=80&auto=format&fit=crop" },
-      { slug: "turquoise-ribbed-bath-mat", name: "Turquoise Ribbed Bath Mat", price: 1190, qty: 2,
-        image: "https://images.unsplash.com/photo-1631049307264-da0ec9d70304?w=80&auto=format&fit=crop" },
-    ],
-    shippingAddress: { fullName: "Manav Chotai", phone: "9876543210", address1: "Plot 14, Sector 29", address2: "", city: "Panipat", state: "Haryana", pincode: "132103" },
-    paymentMethod: "cod",
-    subtotal: 5830, shippingCost: 0, total: 5830,
-    status: "delivered",
-    placedAt:  new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString(),
-    createdAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString(),
-    estimatedDelivery: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
-    trackingNumber: "TRACK0987654321",
-    timeline: [
-      { status: "confirmed",  label: "Order Confirmed", time: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString() },
-      { status: "processing", label: "Processing",      time: new Date(Date.now() - 9  * 24 * 60 * 60 * 1000).toISOString() },
-      { status: "shipped",    label: "Shipped",         time: new Date(Date.now() - 8  * 24 * 60 * 60 * 1000).toISOString() },
-      { status: "delivered",  label: "Delivered",       time: new Date(Date.now() - 5  * 24 * 60 * 60 * 1000).toISOString() },
-    ],
-  },
-  {
-    id: "WH-2024-DM03",
-    items: [
-      { slug: "kannur-midnight-rug", name: "Kannur Midnight Hand-Knotted Rug", price: 28900, qty: 1,
-        image: "https://images.unsplash.com/photo-1601924994987-69e26d50dc26?w=80&auto=format&fit=crop" },
-    ],
-    shippingAddress: { fullName: "Manav Chotai", phone: "9876543210", address1: "Plot 14, Sector 29", address2: "", city: "Panipat", state: "Haryana", pincode: "132103" },
-    paymentMethod: "upi",
-    subtotal: 28900, shippingCost: 0, total: 28900,
-    status: "confirmed",
-    placedAt:  new Date(Date.now() - 30 * 60 * 1000).toISOString(),
-    createdAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
-    estimatedDelivery: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString(),
-    trackingNumber: "TRACK1122334455",
-    timeline: [
-      { status: "confirmed", label: "Order Confirmed", time: new Date(Date.now() - 30 * 60 * 1000).toISOString() },
-    ],
-  },
-];
+function normalizeOrder(raw) {
+  if (!raw) return null;
+  return {
+    ...raw,
+    id: raw.orderId || raw.id || raw._id,
+    _id: raw._id || raw.id,
+    createdAt: raw.createdAt || raw.placedAt,
+    placedAt: raw.placedAt || raw.createdAt,
+  };
+}
 
-function loadOrders() {
+function loadLocalOrders() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : DUMMY_ORDERS;
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map(normalizeOrder).filter(Boolean) : [];
   } catch {
-    return DUMMY_ORDERS;
+    return [];
   }
 }
 
-/** Generate a readable order ID like WH-2024-A3F9 */
+/** Generate a readable order ID like WH-2026-A3F9 */
 function generateOrderId() {
   const year = new Date().getFullYear();
   const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
@@ -103,76 +51,278 @@ export const ORDER_STATUS = {
 };
 
 export const STATUS_LABELS = {
-  confirmed:        "Order Confirmed",
-  processing:       "Processing",
-  shipped:          "Shipped",
+  pending: "Pending",
+  confirmed: "Order Confirmed",
+  processing: "Processing",
+  shipped: "Shipped",
   out_for_delivery: "Out for Delivery",
-  delivered:        "Delivered",
-  cancelled:        "Cancelled",
-  returned:         "Returned"
+  delivered: "Delivered",
+  cancelled: "Cancelled",
+  returned: "Returned"
 };
 
 export function OrdersProvider({ children }) {
-  const [orders, setOrders] = useState(loadOrders);
+  const { isAuthenticated, user } = useAuth();
+  const [orders, setOrders] = useState(() => (isAuthenticated ? [] : loadLocalOrders()));
+  const [adminOrders, setAdminOrders] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [adminLoading, setAdminLoading] = useState(false);
+  const ordersRef = useRef(orders);
+  ordersRef.current = orders;
+  const adminOrdersRef = useRef(adminOrders);
+  adminOrdersRef.current = adminOrders;
+
+  const refreshOrders = useCallback(async () => {
+    if (!isAuthenticated) {
+      setOrders(loadLocalOrders());
+      return;
+    }
+    setLoading(true);
+    try {
+      const data = await apiClient.get("/orders/my");
+      if (Array.isArray(data?.orders)) {
+        setOrders(data.orders.map(normalizeOrder).filter(Boolean));
+      }
+    } catch {
+      /* keep current orders on transient failure */
+    } finally {
+      setLoading(false);
+    }
+  }, [isAuthenticated]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(orders));
-  }, [orders]);
+    refreshOrders();
+  }, [refreshOrders]);
+
+  const fetchAdminOrders = useCallback(async () => {
+    if (!isAuthenticated || user?.role !== "admin") {
+      setAdminOrders(null);
+      return;
+    }
+    setAdminLoading(true);
+    try {
+      const data = await apiClient.get("/admin/orders");
+      if (Array.isArray(data?.orders)) {
+        setAdminOrders(data.orders.map(normalizeOrder).filter(Boolean));
+      }
+    } catch {
+      /* retain existing list on transient failure */
+    } finally {
+      setAdminLoading(false);
+    }
+  }, [isAuthenticated, user?.role]);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(orders));
+      } catch {
+        /* storage unavailable */
+      }
+    }
+  }, [orders, isAuthenticated]);
 
   /**
-   * placeOrder({ items, shippingAddress, paymentMethod, total })
-   * Returns the new order object.
+   * placeOrder({ items, shippingAddress, paymentMethod, total, subtotal, shippingCost })
+   * Returns the created normalized order object.
    */
-  const placeOrder = useCallback(({ items, shippingAddress, paymentMethod, total, subtotal, shippingCost }) => {
-    const now = new Date().toISOString();
-    const order = {
-      id: generateOrderId(),
-      items,
-      shippingAddress,
-      paymentMethod,
-      total,
-      subtotal,
-      shippingCost,
-      status: ORDER_STATUS.CONFIRMED,
-      placedAt: now,
-      createdAt: now,  // alias used by Orders.jsx
-      timeline: [
-        { status: ORDER_STATUS.CONFIRMED, label: "Order Confirmed", time: now }
-      ],
-      trackingNumber: `TRACK${Date.now()}`,
-      estimatedDelivery: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString()
-    };
-    setOrders((prev) => [order, ...prev]);
-    return order;
-  }, []);
+  const placeOrder = useCallback(
+    async ({ items, shippingAddress, paymentMethod, total, subtotal, shippingCost }) => {
+      if (isAuthenticated) {
+        const payload = {
+          items: items.map((item) => ({
+            product: item.product || undefined,
+            id: item.id || undefined,
+            slug: item.slug,
+            qty: item.qty || 1,
+            size: item.size || null,
+            variant: item.variant || null,
+          })),
+          shippingAddress: {
+            fullName: shippingAddress.fullName,
+            phone: shippingAddress.phone,
+            address1: shippingAddress.address1,
+            address2: shippingAddress.address2 || "",
+            city: shippingAddress.city,
+            state: shippingAddress.state,
+            pincode: shippingAddress.pincode,
+          },
+          paymentMethod,
+        };
 
-  const getOrder = useCallback((id) => orders.find((o) => o.id === id) ?? null, [orders]);
+        const data = await apiClient.post("/orders", payload);
+        const created = normalizeOrder(data?.order);
+        if (created) {
+          setOrders((prev) => [created, ...prev]);
+        }
+        return created;
+      }
 
-  const cancelOrder = useCallback((id) => {
-    setOrders((prev) =>
-      prev.map((o) =>
-        o.id === id && o.status === ORDER_STATUS.CONFIRMED
-          ? {
-              ...o,
-              status: ORDER_STATUS.CANCELLED,
-              timeline: [
-                ...o.timeline,
-                { status: ORDER_STATUS.CANCELLED, label: "Order Cancelled", time: new Date().toISOString() }
-              ]
-            }
-          : o
-      )
-    );
-  }, []);
+      const now = new Date().toISOString();
+      const order = {
+        id: generateOrderId(),
+        items,
+        shippingAddress,
+        paymentMethod,
+        total,
+        subtotal,
+        shippingCost,
+        status: ORDER_STATUS.CONFIRMED,
+        placedAt: now,
+        createdAt: now,
+        timeline: [
+          { status: ORDER_STATUS.CONFIRMED, label: "Order Confirmed", time: now }
+        ],
+        trackingNumber: `TRACK${Date.now()}`,
+        estimatedDelivery: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString()
+      };
+      setOrders((prev) => [order, ...prev]);
+      return order;
+    },
+    [isAuthenticated]
+  );
 
-  const value = useMemo(() => ({ orders, placeOrder, getOrder, cancelOrder }), [orders, placeOrder, getOrder, cancelOrder]);
+  const getOrder = useCallback(
+    (id) => orders.find((o) => o.id === id || o._id === id) ?? null,
+    [orders]
+  );
+
+  const cancelOrder = useCallback(
+    async (id, reason) => {
+      const target = ordersRef.current.find((o) => o.id === id || o._id === id);
+      if (!target) return;
+
+      if (isAuthenticated && target._id) {
+        const data = await apiClient.patch(`/orders/${target._id}/cancel`, {
+          reason: reason || "Cancelled by customer",
+        });
+        const updated = normalizeOrder(data?.order);
+        if (updated) {
+          setOrders((prev) =>
+            prev.map((o) => (o._id === updated._id || o.id === updated.id ? updated : o))
+          );
+        }
+        return;
+      }
+
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === id && o.status === ORDER_STATUS.CONFIRMED
+            ? {
+                ...o,
+                status: ORDER_STATUS.CANCELLED,
+                timeline: [
+                  ...(o.timeline || []),
+                  {
+                    status: ORDER_STATUS.CANCELLED,
+                    label: "Order Cancelled",
+                    time: new Date().toISOString()
+                  }
+                ]
+              }
+            : o
+        )
+      );
+    },
+    [isAuthenticated]
+  );
+
+  /**
+   * Admin status change: updates status + appends a timestamped timeline entry,
+   * and persists via PATCH /api/admin/orders/:id/status when signed in as admin.
+   */
+  const updateStatus = useCallback(
+    async (id, status) => {
+      if (!STATUS_LABELS[status]) return;
+      const applyUpdate = (list) =>
+        list.map((o) =>
+          (o.id === id || o._id === id) && o.status !== status
+            ? {
+                ...o,
+                status,
+                timeline: [
+                  ...(o.timeline || []),
+                  { status, label: STATUS_LABELS[status], time: new Date().toISOString() },
+                ],
+              }
+            : o
+        );
+
+      const target =
+        (adminOrdersRef.current || []).find((o) => o.id === id || o._id === id) ||
+        ordersRef.current.find((o) => o.id === id || o._id === id);
+
+      setOrders((prev) => applyUpdate(prev));
+      setAdminOrders((prev) => (Array.isArray(prev) ? applyUpdate(prev) : prev));
+
+      if (isAuthenticated && user?.role === "admin") {
+        try {
+          const orderKey = target?._id || id;
+          const data = await apiClient.patch(
+            `/admin/orders/${encodeURIComponent(orderKey)}/status`,
+            { status }
+          );
+          const updated = normalizeOrder(data?.order);
+          if (updated) {
+            const replaceOne = (list) =>
+              list.map((o) => (o._id === updated._id || o.id === updated.id ? updated : o));
+            setOrders((prev) => replaceOne(prev));
+            setAdminOrders((prev) => (Array.isArray(prev) ? replaceOne(prev) : prev));
+          }
+        } catch {
+          /* keep optimistic status if backend is unavailable */
+        }
+      }
+    },
+    [isAuthenticated, user?.role]
+  );
+
+  const value = useMemo(
+    () => ({
+      orders,
+      adminOrders,
+      loading,
+      adminLoading,
+      placeOrder,
+      getOrder,
+      cancelOrder,
+      refreshOrders,
+      fetchAdminOrders,
+      updateStatus,
+    }),
+    [
+      orders,
+      adminOrders,
+      loading,
+      adminLoading,
+      placeOrder,
+      getOrder,
+      cancelOrder,
+      refreshOrders,
+      fetchAdminOrders,
+      updateStatus,
+    ]
+  );
 
   return <OrdersContext.Provider value={value}>{children}</OrdersContext.Provider>;
 }
 
 export function useOrders() {
   const ctx = useContext(OrdersContext);
-  return ctx ?? { orders: [], placeOrder: () => null, getOrder: () => null, cancelOrder: () => {} };
+  return (
+    ctx ?? {
+      orders: [],
+      adminOrders: null,
+      loading: false,
+      adminLoading: false,
+      placeOrder: async () => null,
+      getOrder: () => null,
+      cancelOrder: async () => {},
+      refreshOrders: async () => {},
+      fetchAdminOrders: async () => {},
+      updateStatus: async () => {},
+    }
+  );
 }
 
 export default OrdersContext;

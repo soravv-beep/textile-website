@@ -1,0 +1,95 @@
+/* Responsive fixes. Imported last. */
+
+@media (max-width: 767px) {
+  /* Product detail: let grid columns shrink to the screen */
+  .shop-scope .product-detail { grid-template-columns: minmax(0, 1fr); }
+  .shop-scope .product-detail > * { min-width: 0; max-width: 100%; }
+  .shop-scope .sticky-buy { box-sizing: border-box; max-width: 100%; min-width: 0; }
+  .shop-scope .sticky-buy > * { min-width: 0; }
+
+  /* Compare bar: one scrollable row so it covers less of the page */
+  .shop-scope .compare-bar .compare-items {
+    flex-wrap: nowrap; overflow-x: auto; max-width: 100%; min-width: 0;
+  }
+  .shop-scope .compare-bar .compare-items > * { flex: 0 0 auto; }
+}
+
+/* Bulk Orders and Collections sideways scroll */
+.bo-talk__inner > * { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 420px) {
+  .kicker.light { max-width: 100%; letter-spacing: 0.1em; }
+  .cmp__table { --cmp-label-w: 76px; }
+}
+
+/* Lookbook: hotspots are now siblings of the image button */
+.lb-card__media { position: relative; }
+
+/* Product detail pincode form, Collections group headings */
+.shop-scope .pin-check, .shop-scope .pin-check label, .shop-scope .pin-check div { min-width: 0; max-width: 100%; }
+.shop-scope .pin-check input { flex: 1 1 0; min-width: 0; width: 100%; }
+@media (max-width: 420px) {
+  h2.group-title { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+}
+
+/* Phones: collection cards are one per row, photo on top and text below it */
+@media (max-width: 767px) {
+  .shop-scope .collection-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .shop-scope .group-title { margin-bottom: 16px; }
+  .shop-scope .collection-grid a.collection-card {
+    display: flex; flex-direction: column; height: auto; min-height: 0; aspect-ratio: auto; overflow: hidden;
+  }
+  .shop-scope .collection-grid a.collection-card::before,
+  .shop-scope .collection-grid a.collection-card::after { display: none; }
+  .shop-scope .collection-grid a.collection-card > img {
+    position: static; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover;
+  }
+  .shop-scope .collection-grid a.collection-card > div {
+    position: static; inset: auto; width: auto; max-width: none; margin: 0; padding: 18px 20px 20px;
+    border: 0; border-radius: 0; box-shadow: none; transform: none; background: #4a1212;
+  }
+  .shop-scope .collection-grid a.collection-card h2 { font-size: 1.6rem; margin: 6px 0 8px; }
+
+  /* Brand name: breathing room from the screen edge */
+  header.nav .brand, header.nav .logo { margin-left: 16px; }
+}
+
+.sheet-backdrop, .sheet-head, .sheet-foot { display: none; }
+
+@media (max-width: 767px) {
+  /* Collections: space above and below "Seasonal / Themed collections" */
+  .shop-scope.collections-page .page-main section > h2.group-title { margin: 0; padding: 36px 0 18px; }
+
+  /* Filters open as a bottom sheet wherever you are on the page */
+  .shop-scope .sheet-backdrop {
+    display: block; position: fixed; inset: 0; z-index: 1190;
+    border: 0; padding: 0; background: rgba(30, 16, 10, .55);
+  }
+  .shop-scope .mobile-filter-wrap {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 1200;
+    display: block; max-height: 82vh; max-height: 82dvh; margin: 0; padding: 0 16px;
+    overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+    border-radius: 20px 20px 0 0; background: #fff; color: #3e2d22;
+  }
+  .shop-scope .sheet-head, .shop-scope .sheet-foot {
+    display: flex; align-items: center; gap: 12px; position: sticky; z-index: 2; background: #fff;
+  }
+  .shop-scope .sheet-head { top: 0; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #e6dccd; font-size: 18px; }
+  .shop-scope .sheet-head button { display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: none; color: inherit; }
+  .shop-scope .sheet-foot { bottom: 0; padding: 12px 0 calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid #e6dccd; }
+  .shop-scope .sheet-foot button { min-height: 48px; padding: 0 18px; border: 1px solid #4a1212; border-radius: 999px; background: #fff; color: #4a1212; font-weight: 700; }
+  .shop-scope .sheet-foot .sheet-apply { flex: 1; background: #4a1212; color: #fff; }
+  /* the sheet has its own title and Clear all */
+  .shop-scope .mobile-filter-wrap .filter-title { display: none; }
+  .shop-scope .mobile-filter-wrap .filter-panel { position: static; max-height: none; overflow: visible; }
+}
+
+/* Phones: testimonial photo fills its whole frame */
+@media (max-width: 767px) {
+  .tst .tst__card .tst__media .tst__photo { width: 100%; height: 100%; aspect-ratio: auto; object-fit: cover; }
+  .tst .tst__card .tst__media { max-width: 300px; }
+}
+
+@media (max-width: 359px) {
+  /* very small phones: keep the menu button fully on screen */
+  header.nav .brand, header.nav .logo { margin-left: 8px; }
+}

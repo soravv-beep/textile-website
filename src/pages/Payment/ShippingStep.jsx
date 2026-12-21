@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useAddress } from "../../context/AddressContext.jsx";
 import { Button } from "../../components/ui/index.js";
@@ -83,6 +83,23 @@ export default function ShippingStep({ onNext, defaultValues }) {
 
   const [errors, setErrors] = useState({});
   const [showManual, setShowManual] = useState(addresses.length === 0);
+
+  useEffect(() => {
+    if (addresses.length > 0 && selectedAddrId === "manual" && !defaultValues && !f.address1) {
+      const def = addresses.find((a) => a.isDefault) || addresses[0];
+      setSelectedAddrId(def.id);
+      setShowManual(false);
+      setF({
+        fullName: def.fullName || user?.name || "",
+        phone: def.phone || "",
+        address1: def.address1 || "",
+        address2: def.address2 || "",
+        city: def.city || "",
+        state: def.state || "",
+        pincode: def.pincode || "",
+      });
+    }
+  }, [addresses, selectedAddrId, defaultValues, f.address1, user?.name]);
 
   const handlePickAddr = (addr) => {
     if (addr === "manual") {

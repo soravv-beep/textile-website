@@ -1,22 +1,15 @@
 /**
- * CartContext — WovenHaat cart with persistence and updateQty support.
+ * CartContext — WovenHaat cart with backend sync for authenticated users and
+ * localStorage persistence for logged-out guests.
  * API: { items, count, addItem, removeItem, remove, updateQty, clear }
- *
- * A line is keyed by slug + size, so one rug can sit in the cart in several
- * sizes at once (ShopProvider passes the size as addItem's third argument).
- * Every mutator accepts an optional trailing size; omitting it keeps the
- * original whole-product behaviour — removeItem(slug) drops all its sizes.
  */
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useAuth } from "./AuthContext.jsx";
+import apiClient from "../services/apiClient.js";
 
 const CartContext = createContext(null);
 const STORAGE_KEY = "wovenhaat_cart";
 
-/**
- * Lines the cart page used to inject as demo content. They are not in the
- * catalogue, so anything saved under these slugs is leftover demo data and is
- * dropped on load instead of sitting in the cart forever.
- */
 const DEMO_SLUGS = new Set([
   "kutchi-embroidered-table-runner",
   "bhujodi-wool-throw-indigo",
@@ -27,6 +20,8 @@ const DEMO_SLUGS = new Set([
 export const lineKey = (item) =>
   `${item.slug}-${(item.size ?? "default").replace(/\s+/g, "-")}`;
 
+const sameSize = (a, b) => (a ?? null) === (b ?? null);
+
 function loadCart() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -34,7 +29,6 @@ function loadCart() {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     const cleaned = parsed.filter((item) => item && !DEMO_SLUGS.has(item.slug));
-    // rewrite once, so the demo lines are gone from storage too
     if (cleaned.length !== parsed.length) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
     }
@@ -44,57 +38,215 @@ function loadCart() {
   }
 }
 
-export function CartProvider({ children }) {
-  const [items, setItems] = useState(loadCart);
-
-  // Persist on every change
-  const persist = (next) => {
+function saveGuestCart(next) {
+  try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    return next;
-  };
+  } catch {
+    /* storage unavailable */
+  }
+}
 
-  const addItem = useCallback((product, qty = 1, size) => {
-    const same = (i) => i.slug === product.slug && i.size === size;
-    setItems((prev) => {
-      const found = prev.some(same);
-      const next = found
-        ? prev.map((i) => (same(i) ? { ...i, qty: i.qty + qty } : i))
-        : [...prev, {
+function mapServerCartItems(rawItems) {
+  if (!Array.isArray(rawItems)) return [];
+  return rawItems.map((item) => ({
+    _id: item._id,
+    product: item.product,
+    slug: item.slug,
+    name: item.name,
+    price: item.price,
+    qty: item.qty,
+    size: item.size || undefined,
+    image: item.image || null,
+    variant: item.variant || null,
+    stock: item.stock ?? 99,
+  }));
+}
+
+export function CartProvider({ children }) {
+  const { isAuthenticated } = useAuth();
+  const [items, setItems] = useState(() => (isAuthenticated ? [] : loadCart()));
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+
+  /* Sync with backend when authenticated; restore guest localStorage when logged out */
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setItems(loadCart());
+      return;
+    }
+
+    let cancelled = false;
+    const syncAndFetch = async () => {
+      const guestItems = loadCart();
+      if (guestItems.length > 0) {
+        await Promise.allSettled(
+          guestItems.map((item) =>
+            apiClient.post("/cart/add", {
+              slug: item.slug,
+              qty: item.qty || 1,
+              size: item.size ?? null,
+              variant: item.variant ?? null,
+            })
+          )
+        );
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+        } catch {
+          /* storage unavailable */
+        }
+      }
+
+      try {
+        const data = await apiClient.get("/cart");
+        if (!cancelled && data?.cart?.items) {
+          setItems(mapServerCartItems(data.cart.items));
+        }
+      } catch {
+        /* keep current state on transient network failure */
+      }
+    };
+
+    syncAndFetch();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated]);
+
+  const persistGuest = useCallback(
+    (next) => {
+      if (!isAuthenticated) {
+        saveGuestCart(next);
+      }
+      return next;
+    },
+    [isAuthenticated]
+  );
+
+  const addItem = useCallback(
+    (product, qty = 1, size) => {
+      const matches = (i) => i.slug === product.slug && sameSize(i.size, size);
+      setItems((prev) => {
+        const found = prev.some(matches);
+        const next = found
+          ? prev.map((i) => (matches(i) ? { ...i, qty: i.qty + qty } : i))
+          : [
+              ...prev,
+              {
+                slug: product.slug,
+                name: product.name,
+                price: product.price,
+                qty,
+                size,
+                image: product.image || null,
+                variant: product.variant || null,
+                stock: product.stock || 99,
+              },
+            ];
+        return persistGuest(next);
+      });
+
+      if (isAuthenticated && product?.slug) {
+        apiClient
+          .post("/cart/add", {
             slug: product.slug,
-            name: product.name,
-            price: product.price,
             qty,
-            size,
-            image: product.image || null,
-            variant: product.variant || null,
-            stock: product.stock || 99,
-          }];
-      return persist(next);
-    });
-  }, []);
+            size: size ?? null,
+            variant: product.variant ?? null,
+          })
+          .then((data) => {
+            if (data?.cart?.items) {
+              setItems(mapServerCartItems(data.cart.items));
+            }
+          })
+          .catch(() => {
+            /* ignore transient sync errors */
+          });
+      }
+    },
+    [isAuthenticated, persistGuest]
+  );
 
-  const removeItem = useCallback((slug, size) => {
-    setItems((prev) =>
-      persist(prev.filter((i) => !(i.slug === slug && (size === undefined || i.size === size))))
-    );
-  }, []);
+  const removeItem = useCallback(
+    (slug, size) => {
+      const targets = itemsRef.current.filter(
+        (i) => i.slug === slug && (size === undefined || sameSize(i.size, size))
+      );
 
-  // Alias for pages that use remove() instead of removeItem()
+      setItems((prev) =>
+        persistGuest(
+          prev.filter(
+            (i) => !(i.slug === slug && (size === undefined || sameSize(i.size, size)))
+          )
+        )
+      );
+
+      if (isAuthenticated) {
+        const serverTargets = targets.filter((t) => t._id);
+        if (serverTargets.length > 0) {
+          Promise.allSettled(
+            serverTargets.map((t) => apiClient.delete(`/cart/remove/${t._id}`))
+          ).then((results) => {
+            const lastOk = [...results]
+              .reverse()
+              .find((r) => r.status === "fulfilled" && r.value?.cart?.items);
+            if (lastOk) {
+              setItems(mapServerCartItems(lastOk.value.cart.items));
+            }
+          });
+        }
+      }
+    },
+    [isAuthenticated, persistGuest]
+  );
+
   const remove = removeItem;
 
-  const updateQty = useCallback((slug, qty, size) => {
-    if (qty < 1) return;
-    setItems((prev) =>
-      persist(prev.map((i) =>
-        i.slug === slug && (size === undefined || i.size === size) ? { ...i, qty } : i
-      ))
-    );
-  }, []);
+  const updateQty = useCallback(
+    (slug, qty, size) => {
+      if (qty < 1) return;
+      const target = itemsRef.current.find(
+        (i) => i.slug === slug && (size === undefined || sameSize(i.size, size))
+      );
+
+      setItems((prev) =>
+        persistGuest(
+          prev.map((i) =>
+            i.slug === slug && (size === undefined || sameSize(i.size, size))
+              ? { ...i, qty }
+              : i
+          )
+        )
+      );
+
+      if (isAuthenticated && target?._id) {
+        apiClient
+          .put(`/cart/update/${target._id}`, { qty })
+          .then((data) => {
+            if (data?.cart?.items) {
+              setItems(mapServerCartItems(data.cart.items));
+            }
+          })
+          .catch(() => {
+            /* ignore transient sync errors */
+          });
+      }
+    },
+    [isAuthenticated, persistGuest]
+  );
 
   const clear = useCallback(() => {
     setItems([]);
-    localStorage.removeItem(STORAGE_KEY);
-  }, []);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      /* storage unavailable */
+    }
+    if (isAuthenticated) {
+      apiClient.delete("/cart/clear").catch(() => {
+        /* ignore transient sync errors */
+      });
+    }
+  }, [isAuthenticated]);
 
   const value = useMemo(() => {
     const count = items.reduce((n, i) => n + i.qty, 0);
@@ -106,15 +258,17 @@ export function CartProvider({ children }) {
 
 export function useCart() {
   const ctx = useContext(CartContext);
-  return ctx ?? {
-    items: [],
-    count: 0,
-    addItem: () => {},
-    removeItem: () => {},
-    remove: () => {},
-    updateQty: () => {},
-    clear: () => {},
-  };
+  return (
+    ctx ?? {
+      items: [],
+      count: 0,
+      addItem: () => {},
+      removeItem: () => {},
+      remove: () => {},
+      updateQty: () => {},
+      clear: () => {},
+    }
+  );
 }
 
 export default CartContext;

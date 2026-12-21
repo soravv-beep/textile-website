@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 
 import PageMeta from "../components/PageMeta.jsx";
@@ -11,50 +11,178 @@ import Newsletter from "../components/sections/Newsletter.jsx";
 import Reveal from "../animations/Reveal.jsx";
 import { ROUTES, journalPath } from "../constants/routes.js";
 import { JOURNAL_POSTS, JOURNAL_SWATCHES } from "../data/journalContent.js";
-import { products } from "../data/catalog.js";
+import { useShop } from "../context/shopContext.js";
+import { useStorefrontData } from "../hooks/useAdminData.js";
+import { ADMIN_KEYS } from "../services/adminStore.js";
+import apiClient from "../services/apiClient.js";
+
+const DEFAULT_AVATAR = JOURNAL_POSTS[0]?.author?.avatar || "";
+
+function readJournalAdminStore() {
+  try {
+    const stored = localStorage.getItem(ADMIN_KEYS.journal);
+    const raw = stored ? JSON.parse(stored) : null;
+    return raw && raw.version === 1 ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function mergeJournalWithAdmin(apiList, adminList) {
+  if (!apiList) return adminList;
+  const raw = readJournalAdminStore();
+  if (!raw) return apiList;
+
+  const deleted = new Set((raw.deleted || []).map(String));
+  const overridden = new Set(Object.keys(raw.overrides || {}));
+  const additionSlugs = new Set(
+    (raw.additions || []).map((entry) => entry?.slug).filter(Boolean)
+  );
+  const adminBySlug = new Map(adminList.map((p) => [p.slug, p]));
+
+  const merged = apiList
+    .map((p) => {
+      const id = String(p.id ?? p.slug);
+      if (deleted.has(p.slug) || deleted.has(id)) return null;
+      if (overridden.has(p.slug) || overridden.has(id)) {
+        return adminBySlug.get(p.slug) || null;
+      }
+      return p;
+    })
+    .filter(Boolean);
+
+  const seenSlugs = new Set(merged.map((p) => p.slug));
+  const additions = adminList.filter(
+    (p) => additionSlugs.has(p.slug) && !seenSlugs.has(p.slug)
+  );
+
+  return [...additions, ...merged];
+}
+
+function normalizePost(raw, fallbackList = JOURNAL_POSTS) {
+  if (!raw) return null;
+  const fallback = fallbackList.find((p) => p.slug === raw.slug) || JOURNAL_POSTS.find((p) => p.slug === raw.slug);
+  const sections = (Array.isArray(raw.sections) ? raw.sections : fallback?.sections || []).map(
+    (s, idx) => ({
+      ...s,
+      id: s.id || `section-${idx + 1}`,
+      paragraphs: Array.isArray(s.paragraphs) ? s.paragraphs : [],
+    })
+  );
+  return {
+    ...fallback,
+    ...raw,
+    to: raw.to || journalPath(raw.slug),
+    alt: raw.alt || raw.title || "",
+    tags: Array.isArray(raw.tags) ? raw.tags : [],
+    toc:
+      Array.isArray(raw.toc) && raw.toc.length
+        ? raw.toc
+        : sections.map((s) => ({ id: s.id, title: s.heading })),
+    sections,
+    author: {
+      name: raw.author?.name || fallback?.author?.name || "WovenHaat Studio",
+      role: raw.author?.role || fallback?.author?.role || "Editorial",
+      avatar: raw.author?.avatar || fallback?.author?.avatar || DEFAULT_AVATAR,
+    },
+  };
+}
 
 export default function JournalPost() {
   const { slug } = useParams();
+  const { products, wishlist, cardHandlers } = useShop();
   const [copiedLink, setCopiedLink] = useState(false);
+  const { journalPosts: adminPosts } = useStorefrontData();
+  const [apiPosts, setApiPosts] = useState(null);
+  const [fetchedPost, setFetchedPost] = useState(null);
 
-  const currentIndex = useMemo(() => {
-    const idx = JOURNAL_POSTS.findIndex((p) => p.slug === slug);
-    return idx !== -1 ? idx : 0;
-  }, [slug]);
+  useEffect(() => {
+    let cancelled = false;
+    setFetchedPost(null);
 
-  const post = JOURNAL_POSTS[currentIndex];
-  const prevPost = currentIndex > 0 ? JOURNAL_POSTS[currentIndex - 1] : null;
-  const nextPost = currentIndex < JOURNAL_POSTS.length - 1 ? JOURNAL_POSTS[currentIndex + 1] : null;
+    Promise.allSettled([
+      apiClient.get("/journal"),
+      slug ? apiClient.get(`/journal/${encodeURIComponent(slug)}`) : Promise.resolve(null),
+    ]).then(([allRes, singleRes]) => {
+      if (cancelled) return;
+      if (allRes.status === "fulfilled" && Array.isArray(allRes.value?.posts) && allRes.value.posts.length > 0) {
+        setApiPosts(allRes.value.posts.map((p) => normalizePost(p, adminPosts)).filter(Boolean));
+      }
+      if (singleRes.status === "fulfilled" && singleRes.value?.post) {
+        setFetchedPost(normalizePost(singleRes.value.post, adminPosts));
+      }
+    });
 
-  const adaptProductForCard = (product) => ({
-    id: String(product.id),
-    slug: product.slug,
-    name: product.name,
-    images: [product.image, product.altImage].filter(Boolean),
-    price: product.price,
-    compareAtPrice: product.oldPrice,
-    saleEndsAt: undefined,
-    badge: product.badge ? { label: product.badge } : undefined,
-    ecoLabel: product.fabric?.material === "Wool" ? "Handloom" : product.fabric?.material === "Linen" ? "GOTS Certified" : "Handcrafted",
-    meta: `${product.sizes?.[0] || ""} · ${product.material}`.trim(),
-    inStock: true,
-    isWishlisted: false,
-    rating: product.rating,
-    reviewCount: product.reviews,
-  });
+    return () => {
+      cancelled = true;
+    };
+  }, [slug]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const mockToRealProductMap = useMemo(() => ({
-    "wh-001": 1, "wh-002": 19, "wh-003": 9, "wh-004": 4,
-    "wh-005": 16, "wh-006": 5, "wh-007": 22, "wh-008": 25,
-  }), []);
+  const posts = useMemo(
+    () => mergeJournalWithAdmin(apiPosts, adminPosts),
+    [apiPosts, adminPosts]
+  );
 
+  const currentIndex = useMemo(
+    () => posts.findIndex((p) => p.slug === slug),
+    [posts, slug]
+  );
+
+  const adminRaw = readJournalAdminStore();
+  const slugOverridden =
+    adminRaw &&
+    (Object.prototype.hasOwnProperty.call(adminRaw.overrides || {}, slug) ||
+      (adminRaw.deleted || []).map(String).includes(slug));
+
+  const post =
+    currentIndex !== -1
+      ? slugOverridden
+        ? posts[currentIndex]
+        : fetchedPost || posts[currentIndex]
+      : slugOverridden
+        ? null
+        : fetchedPost;
+
+  const prevPost = currentIndex > 0 ? posts[currentIndex - 1] : null;
+  const nextPost = currentIndex >= 0 && currentIndex < posts.length - 1 ? posts[currentIndex + 1] : null;
+
+  // Linked related products - use live products, adapted for ProductCard
   const relatedProducts = useMemo(() => {
+    const mockToRealProductMap = {
+      "wh-001": 1,
+      "wh-002": 19,
+      "wh-003": 9,
+      "wh-004": 4,
+      "wh-005": 16,
+      "wh-006": 5,
+      "wh-007": 22,
+      "wh-008": 25,
+    };
+    const adaptProductForCard = (product) => ({
+      id: product.id,
+      slug: product.slug,
+      name: product.name,
+      images: [product.image, product.altImage].filter(Boolean),
+      price: product.price,
+      compareAtPrice: product.oldPrice,
+      saleEndsAt: undefined,
+      badge: product.badge ? { label: product.badge } : undefined,
+      ecoLabel: product.fabric?.material === "Wool" ? "Handloom" : product.fabric?.material === "Linen" ? "GOTS Certified" : "Handcrafted",
+      meta: `${product.sizes?.[0] || ""} · ${product.material}`.trim(),
+      inStock: (product.stock ?? 1) > 0,
+      isWishlisted: wishlist.has(product.id),
+      rating: product.rating,
+      reviewCount: product.reviews,
+    });
+
     if (!post?.productIds?.length) return products.slice(0, 3).map(adaptProductForCard);
-    const realIds = post.productIds.map((mockId) => mockToRealProductMap[mockId]).filter(Boolean);
-    const productMap = new Map(products.map((p) => [p.id, p]));
-    const matched = realIds.map((id) => productMap.get(id)).filter(Boolean);
+    const productById = new Map(products.map((p) => [String(p.id), p]));
+    const productBySlug = new Map(products.map((p) => [p.slug, p]));
+    const matched = post.productIds
+      .map((pid) => productBySlug.get(pid) || productById.get(String(mockToRealProductMap[pid] ?? pid)))
+      .filter(Boolean);
     return matched.length ? matched.map(adaptProductForCard) : products.slice(0, 3).map(adaptProductForCard);
-  }, [post, mockToRealProductMap]);
+  }, [post, products, wishlist]);
 
   const handleCopy = () => {
     navigator.clipboard?.writeText?.(window.location.href);
@@ -324,6 +452,7 @@ export default function JournalPost() {
                   meta={prod.meta}
                   inStock={prod.inStock}
                   isWishlisted={prod.isWishlisted}
+                  {...cardHandlers}
                 />
               ))}
             </div>

@@ -9,19 +9,29 @@ const createAdmin = async () => {
   try {
     await mongoose.connect(process.env.MONGO_URI);
 
-    const email = process.env.ADMIN_EMAIL;
+    const email = (process.env.ADMIN_EMAIL || "").toLowerCase().trim();
     const password = process.env.ADMIN_PASSWORD;
     const name = process.env.ADMIN_NAME || "WovenHaat Admin";
 
-    if (!email || !password || password.length < 12) {
-      throw new Error("Set ADMIN_EMAIL and a 12+ character ADMIN_PASSWORD in .env");
+    if (!email) {
+      throw new Error("Set ADMIN_EMAIL in .env");
     }
 
-    const existingAdmin = await User.findOne({ email });
+    const existingUser = await User.findOne({ email });
 
-    if (existingAdmin) {
-      console.log("This email already exists. No changes made.");
+    if (existingUser) {
+      if (existingUser.role !== "admin") {
+        existingUser.role = "admin";
+        await existingUser.save();
+        console.log(`Promoted existing user (${email}) to admin!`);
+      } else {
+        console.log(`User (${email}) already has admin role.`);
+      }
       return;
+    }
+
+    if (!password || password.length < 12) {
+      throw new Error("Set a 12+ character ADMIN_PASSWORD in .env");
     }
 
     const hashedPassword = await bcrypt.hash(password, 12);

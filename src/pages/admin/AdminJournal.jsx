@@ -1,966 +1,1104 @@
-import { useState, useMemo, useEffect } from "react";
-import { Link, useParams, useNavigate } from "react-router-dom";
+/**
+ * Admin Journal — CRUD for stories with a section editor that produces the
+ * same shape as src/data/journalContent.js.
+ */
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import PageMeta from "../../components/PageMeta.jsx";
-import Container from "../../components/ui/Container.jsx";
-import SectionHeading from "../../components/ui/SectionHeading.jsx";
-import Button from "../../components/ui/Button.jsx";
-import Tag from "../../components/ui/Tag.jsx";
-import Field from "../../components/ui/Field.jsx";
+import { Button, Input, Select, Tag } from "../../components/ui/index.js";
 import { ROUTES } from "../../constants/routes.js";
-import { JOURNAL_POSTS, JOURNAL_CATEGORIES, JOURNAL_SWATCHES } from "../../data/journalContent.js";
-import { journalPath } from "../../constants/routes.js";
+import { JOURNAL_CATEGORIES } from "../../data/journalContent.js";
+import { formatINR } from "../../utils/format.js";
+import { useAdminData } from "../../hooks/useAdminData.js";
+import {
+  createPost,
+  duplicatePost,
+  estimateReadMinutes,
+  getPost,
+  removePost,
+  slugify,
+  updatePost
+} from "../../services/adminStore.js";
+import { AdminEmpty, AdminPageHeader, AdminToast, ConfirmDialog, StatusPill } from "./AdminShared.jsx";
+import { focusPageHeading, useAdminToast } from "./useAdminToast.js";
+import { isAcceptedImage, resizeImageFile } from "../../utils/imageResize.js";
 
-/**
- * Admin Journal Posts — manage blog/journal articles
- * Uses localStorage for persistence (demo purposes)
- */
-const STORAGE_KEY = "wh_admin_journal";
+const CATEGORY_OPTIONS = JOURNAL_CATEGORIES.filter((c) => c !== "All Stories");
 
-function getStoredPosts() {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) return JSON.parse(stored);
-  } catch { }
-  return JOURNAL_POSTS;
+function dateToInput(value) {
+  if (!value) return "";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "";
+  const y = parsed.getFullYear();
+  const m = String(parsed.getMonth() + 1).padStart(2, "0");
+  const d = String(parsed.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
-function savePosts(posts) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(posts));
-  } catch { }
+function inputToDisplay(value) {
+  if (!value) return "";
+  const [y, m, d] = value.split("-").map(Number);
+  if (!y || !m || !d) return "";
+  return new Date(y, m - 1, d).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "long",
+    year: "numeric"
+  });
 }
 
-function generateId() {
-  return `post-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-}
+const todayInput = () => dateToInput(new Date().toISOString());
 
-function generateSlug(title) {
-  return title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
-}
+const newSection = () => ({
+  id: `sec-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+  heading: "",
+  paragraphs: "",
+  quote: "",
+  quoteAuthor: "",
+  image: "",
+  imageCaption: ""
+});
 
-const DEFAULT_POST = {
-  slug: "",
-  to: "",
-  label: "",
-  category: JOURNAL_CATEGORIES[1],
+const emptyPost = () => ({
+  id: null,
   title: "",
-  excerpt: "",
-  date: new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }),
-  readMinutes: 5,
-  featured: false,
-  author: {
-    name: "Meera Rathore",
-    role: "Design Lead · Jaipur",
-    avatar: "",
-  },
+  slug: "",
+  category: CATEGORY_OPTIONS[0] || "Colour Guides",
   cover: "",
   alt: "",
-  tags: [],
-  productIds: [],
-  swatches: [],
-  toc: [],
-  sections: [],
-};
+  excerpt: "",
+  authorName: "",
+  authorRole: "",
+  date: todayInput(),
+  readMinutes: "1",
+  featured: false,
+  status: "draft",
+  sections: [newSection()],
+  productIds: []
+});
 
-// ============================================
-// JOURNAL LIST PAGE
-// ============================================
-function AdminJournalList() {
-  const [posts, setPosts] = useState(() => getStoredPosts());
-  const [search, setSearch] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("All");
-  const [deleteConfirm, setDeleteConfirm] = useState(null);
-
-  useEffect(() => {
-    setPosts(getStoredPosts());
-  }, []);
-
-  const filteredPosts = useMemo(() => {
-    let result = [...posts];
-
-    if (search) {
-      const q = search.toLowerCase();
-      result = result.filter(
-        (p) =>
-          p.title.toLowerCase().includes(q) ||
-          p.slug.toLowerCase().includes(q) ||
-          p.category.toLowerCase().includes(q)
-      );
-    }
-
-    if (categoryFilter !== "All") {
-      result = result.filter((p) => p.category === categoryFilter);
-    }
-
-    // Sort by date (newest first)
-    result.sort((a, b) => new Date(b.date) - new Date(a.date));
-
-    return result;
-  }, [posts, search, categoryFilter]);
-
-  const handleDelete = (slug) => setDeleteConfirm(slug);
-
-  const confirmDelete = (slug) => {
-    const updated = posts.filter((p) => p.slug !== slug);
-    setPosts(updated);
-    savePosts(updated);
-    setDeleteConfirm(null);
+function recordToForm(record) {
+  const sections = (record.sections || []).map((s) => ({
+    id: s.id || slugify(s.heading) || `sec-${Math.random().toString(36).slice(2, 6)}`,
+    heading: s.heading || "",
+    paragraphs: (s.paragraphs || []).join("\n\n"),
+    quote: s.quote || "",
+    quoteAuthor: s.quoteAuthor || "",
+    image: s.image || "",
+    imageCaption: s.imageCaption || ""
+  }));
+  return {
+    id: record.id,
+    title: record.title || "",
+    slug: record.slug || "",
+    category: record.category || CATEGORY_OPTIONS[0] || "Colour Guides",
+    cover: record.cover || "",
+    alt: record.alt || "",
+    excerpt: record.excerpt || "",
+    authorName: record.authorName || "",
+    authorRole: record.authorRole || "",
+    date: dateToInput(record.date) || todayInput(),
+    readMinutes: String(record.readMinutes || estimateReadMinutes(record.sections || [])),
+    featured: !!record.featured,
+    status: record.status === "published" ? "published" : "draft",
+    sections: sections.length ? sections : [newSection()],
+    productIds: Array.isArray(record.productIds) ? record.productIds : []
   };
-
-  return (
-    <>
-      <PageMeta
-        title="Journal Posts | Admin | WovenHaat"
-        description="Manage journal articles and craft stories."
-      />
-
-      <header className="admin-page-header">
-        <div className="admin-page-header__content">
-          <h1>Journal Posts</h1>
-          <p className="admin-page-header__subtitle">
-            Manage your craft stories and articles. {posts.length} post{posts.length !== 1 ? "s" : ""} total.
-          </p>
-        </div>
-        <Link to={`${ROUTES.adminJournal}/new`} className="admin-page-header__action">
-          <Button variant="primary">Write Post</Button>
-        </Link>
-      </header>
-
-      {/* Toolbar */}
-      <div className="admin-toolbar">
-        <div className="admin-toolbar__search">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <circle cx="11" cy="11" r="8" />
-            <path d="M21 21l-4.35-4.35" />
-          </svg>
-          <input
-            type="search"
-            placeholder="Search posts..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            aria-label="Search posts"
-          />
-        </div>
-
-        <div className="admin-toolbar__filters">
-          <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            aria-label="Filter by category"
-            className="admin-select"
-          >
-            <option value="All">All Categories</option>
-            {JOURNAL_CATEGORIES.filter((c) => c !== "All Stories").map((cat) => (
-              <option key={cat} value={cat}>{cat}</option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      {/* Table */}
-      <div className="admin-table-wrapper">
-        {filteredPosts.length === 0 ? (
-          <div className="admin-empty-state">
-            <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <polyline points="14 2 14 8 20 8" />
-              <line x1="16" y1="13" x2="8" y2="13" />
-              <line x1="16" y1="17" x2="8" y2="17" />
-              <polyline points="10 9 9 9 8 9" />
-            </svg>
-            <h3>No posts found</h3>
-            <p>Try adjusting your search or filters.</p>
-            <Button variant="outline" onClick={() => { setSearch(""); setCategoryFilter("All"); }}>
-              Clear Filters
-            </Button>
-          </div>
-        ) : (
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th>Title</th>
-                <th>Category</th>
-                <th>Date</th>
-                <th>Read Time</th>
-                <th>Featured</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredPosts.map((post) => (
-                <tr key={post.slug}>
-                  <td>
-                    <div className="admin-table__post">
-                      <img
-                        src={post.cover}
-                        alt=""
-                        className="admin-table__thumb"
-                        onError={(e) => { e.currentTarget.src = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMSIgaGVpZ2h0PSIxIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxyZWN0IHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9InRyYW5zcGFyZW50Ii8+PC9zdmc+'; }}
-                      />
-                      <div>
-                        <strong>{post.title}</strong>
-                        <small>{post.slug}</small>
-                      </div>
-                    </div>
-                  </td>
-                  <td>
-                    <Tag tone="coral" size="sm">{post.category}</Tag>
-                  </td>
-                  <td>{post.date}</td>
-                  <td>{post.readMinutes} min</td>
-                  <td>
-                    {post.featured && (
-                      <span className="admin-badge featured">⭐ Featured</span>
-                    )}
-                  </td>
-                  <td>
-                    <div className="admin-table__actions">
-                      <Link
-                        to={`${ROUTES.adminJournal}/${post.slug}/edit`}
-                        className="admin-table__action"
-                        aria-label={`Edit ${post.title}`}
-                      >
-                        Edit
-                      </Link>
-                      <Link
-                        to={journalPath(post.slug)}
-                        target="_blank"
-                        rel="noopener"
-                        className="admin-table__action"
-                        aria-label={`View ${post.title}`}
-                      >
-                        View
-                      </Link>
-                      <button
-                        type="button"
-                        className="admin-table__action admin-table__action--delete"
-                        onClick={() => handleDelete(post.slug)}
-                        aria-label={`Delete ${post.title}`}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-
-      {/* Delete Confirmation Modal */}
-      {deleteConfirm && (
-        <div className="admin-modal-overlay" onClick={() => setDeleteConfirm(null)} role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
-          <div className="admin-modal" onClick={(e) => e.stopPropagation()}>
-            <h3 id="delete-modal-title">Delete Post</h3>
-            <p>Are you sure you want to delete this post? This action cannot be undone.</p>
-            <div className="admin-modal__actions">
-              <Button variant="outline" onClick={() => setDeleteConfirm(null)}>Cancel</Button>
-              <Button variant="danger" onClick={() => confirmDelete(deleteConfirm)}>Delete</Button>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
-  );
 }
 
-// ============================================
-// JOURNAL FORM (Add/Edit)
-// ============================================
-function AdminJournalForm() {
-  const { slug } = useParams();
+function getPostIdFromPath(pathname) {
+  const rest = pathname.replace(ROUTES.adminJournal, "").replace(/^\/+|\/+$/g, "");
+  if (!rest || rest === "new") return rest || null;
+  return rest.split("/")[0];
+}
+
+function splitParagraphs(text) {
+  return String(text || "")
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+}
+
+/* ------------------------------------------------------------------ */
+/* List                                                                */
+/* ------------------------------------------------------------------ */
+
+function AdminJournalList() {
   const navigate = useNavigate();
-  const isEditing = Boolean(slug);
-
-  const [formData, setFormData] = useState(() => {
-    if (isEditing) {
-      const posts = getStoredPosts();
-      const post = posts.find((p) => p.slug === slug);
-      return post
-        ? {
-            ...post,
-            tags: [...post.tags],
-            productIds: [...post.productIds],
-            swatches: [...post.swatches],
-            toc: [...post.toc],
-            sections: post.sections.map((s) => ({
-              ...s,
-              paragraphs: [...s.paragraphs],
-            })),
-          }
-        : DEFAULT_POST;
-    }
-    return {
-      ...DEFAULT_POST,
-      slug: "",
-      to: "",
-      author: {
-        name: "Meera Rathore",
-        role: "Design Lead · Jaipur",
-        avatar: "https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?auto=format&fit=crop&w=200&q=80",
-      },
-    };
-  });
-
-  const [errors, setErrors] = useState({});
-  const [submitting, setSubmitting] = useState(false);
-  const [activeSection, setActiveSection] = useState(0);
-
-  const validate = () => {
-    const newErrors = {};
-    if (!formData.title.trim()) newErrors.title = "Title is required";
-    if (!formData.slug.trim()) newErrors.slug = "Slug is required";
-    if (!formData.excerpt.trim()) newErrors.excerpt = "Excerpt is required";
-    if (!formData.cover.trim()) newErrors.cover = "Cover image URL is required";
-    if (!formData.category) newErrors.category = "Category is required";
-    if (formData.sections.length === 0) newErrors.sections = "At least one section is required";
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
-  const handleChange = (field, value) => {
-    setFormData((prev) => ({ ...prev, [field]: value }));
-    if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
-  };
-
-  const handleNestedChange = (path, value) => {
-    setFormData((prev) => {
-      const keys = path.split(".");
-      const newObj = JSON.parse(JSON.stringify(prev));
-      let current = newObj;
-      for (let i = 0; i < keys.length - 1; i++) {
-        current = current[keys[i]];
-      }
-      current[keys[keys.length - 1]] = value;
-      return newObj;
-    });
-  };
-
-  const handleArrayChange = (field, index, value) => {
-    const newArray = [...formData[field]];
-    newArray[index] = value;
-    setFormData((prev) => ({ ...prev, [field]: newArray }));
-  };
-
-  const addArrayItem = (field, defaultValue = "") => {
-    setFormData((prev) => ({ ...prev, [field]: [...prev[field], defaultValue] }));
-  };
-
-  const removeArrayItem = (field, index) => {
-    const newArray = formData[field].filter((_, i) => i !== index);
-    setFormData((prev) => ({ ...prev, [field]: newArray }));
-  };
-
-  const addSection = () => {
-    setFormData((prev) => ({
-      ...prev,
-      sections: [
-        ...prev.sections,
-        {
-          id: `section-${Date.now()}`,
-          heading: "",
-          paragraphs: [""],
-          quote: "",
-          quoteAuthor: "",
-          image: "",
-          imageCaption: "",
-        },
-      ],
-    }));
-  };
-
-  const removeSection = (index) => {
-    if (formData.sections.length <= 1) return;
-    setFormData((prev) => ({
-      ...prev,
-      sections: prev.sections.filter((_, i) => i !== index),
-    }));
-  };
-
-  const addParagraph = (sectionIndex) => {
-    setFormData((prev) => {
-      const newSections = [...prev.sections];
-      newSections[sectionIndex] = {
-        ...newSections[sectionIndex],
-        paragraphs: [...newSections[sectionIndex].paragraphs, ""],
-      };
-      return { ...prev, sections: newSections };
-    });
-  };
-
-  const removeParagraph = (sectionIndex, paragraphIndex) => {
-    setFormData((prev) => {
-      const newSections = [...prev.sections];
-      if (newSections[sectionIndex].paragraphs.length <= 1) return prev;
-      newSections[sectionIndex] = {
-        ...newSections[sectionIndex],
-        paragraphs: newSections[sectionIndex].paragraphs.filter((_, i) => i !== paragraphIndex),
-      };
-      return { ...prev, sections: newSections };
-    });
-  };
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!validate()) return;
-
-    setSubmitting(true);
-
-    const posts = getStoredPosts();
-    const finalSlug = formData.slug || generateSlug(formData.title);
-    const finalTo = journalPath(finalSlug);
-
-    // Check for duplicate slug
-    const duplicate = posts.find(
-      (p) => p.slug === finalSlug && p.slug !== (isEditing ? slug : "")
-    );
-    if (duplicate) {
-      setErrors({ slug: "This slug is already in use" });
-      setSubmitting(false);
-      return;
-    }
-
-    const postData = {
-      ...formData,
-      slug: finalSlug,
-      to: finalTo,
-      tags: formData.tags.filter((t) => t.trim()),
-      productIds: formData.productIds.filter((p) => p.trim()),
-      swatches: formData.swatches.filter((s) => s.code && s.name && s.hex),
-      toc: formData.toc.filter((t) => t.id && t.title),
-      sections: formData.sections
-        .filter((s) => s.heading.trim())
-        .map((s) => ({
-          ...s,
-          paragraphs: s.paragraphs.filter((p) => p.trim()),
-        })),
-    };
-
-    let updatedPosts;
-    if (isEditing) {
-      updatedPosts = posts.map((p) => (p.slug === slug ? postData : p));
-    } else {
-      updatedPosts = [...posts, postData];
-    }
-
-    setPosts(updatedPosts);
-    savePosts(updatedPosts);
-
-    setSubmitting(false);
-    navigate(ROUTES.adminJournal);
-  };
-
-  const [posts, setPosts] = useState(() => getStoredPosts());
-
-  const renderArrayField = (field, label, placeholder, defaultValue = "") => (
-    <div className="admin-form__array-field">
-      <label className="admin-form__array-label">{label}</label>
-      {formData[field].map((item, idx) => (
-        <div key={idx} className="admin-form__array-row">
-          <Field
-            name={`${field}[${idx}]`}
-            value={item}
-            onChange={(v) => handleArrayChange(field, idx, v)}
-            placeholder={placeholder}
-          />
-          {formData[field].length > 1 && (
-            <button
-              type="button"
-              className="admin-form__remove-array"
-              onClick={() => removeArrayItem(field, idx)}
-              aria-label={`Remove ${label.toLowerCase()}`}
-            >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M6 6l12 12M18 6l-12 12" />
-              </svg>
-            </button>
-          )}
-        </div>
-      ))}
-      {formData[field].length < 10 && (
-        <button type="button" className="admin-form__add-array" onClick={() => addArrayItem(field, defaultValue)}>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          Add {label}
-        </button>
-      )}
-    </div>
+  const location = useLocation();
+  const rawPosts = useAdminData("journal");
+  const posts = useMemo(
+    () => (Array.isArray(rawPosts) ? rawPosts.filter(Boolean) : []),
+    [rawPosts]
   );
+  const { toast, showToast, clearToast } = useAdminToast();
+  const [search, setSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("All");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [busy, setBusy] = useState(false);
 
-  const renderSwatchField = () => (
-    <div className="admin-form__array-field">
-      <label className="admin-form__array-label">Color Swatches</label>
-      {formData.swatches.map((swatch, idx) => (
-        <div key={idx} className="admin-form__swatch-row">
-          <div style={{ display: "flex", gap: "var(--sp-2)", flex: 1 }}>
-            <Field
-              name={`swatches[${idx}].code`}
-              value={swatch.code}
-              onChange={(v) => handleNestedChange(`swatches[${idx}].code`, v)}
-              placeholder="DMC 900"
-              style={{ width: "100px" }}
-            />
-            <Field
-              name={`swatches[${idx}].name`}
-              value={swatch.name}
-              onChange={(v) => handleNestedChange(`swatches[${idx}].name`, v)}
-              placeholder="Burnt Orange"
-              style={{ flex: 1 }}
-            />
-            <Field
-              name={`swatches[${idx}].hex`}
-              type="color"
-              value={swatch.hex || "#C8421F"}
-              onChange={(v) => handleNestedChange(`swatches[${idx}].hex`, v)}
-              style={{ width: "50px" }}
-            />
-          </div>
-          {formData.swatches.length > 1 && (
-            <button
-              type="button"
-              className="admin-form__remove-array"
-              onClick={() => removeArrayItem("swatches", idx)}
-              aria-label="Remove swatch"
-            >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M6 6l12 12M18 6l-12 12" />
-              </svg>
-            </button>
-          )}
-        </div>
-      ))}
-      {formData.swatches.length < 10 && (
-        <button type="button" className="admin-form__add-array" onClick={() => addArrayItem("swatches", { code: "", name: "", hex: "#C8421F" })}>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          Add Swatch
-        </button>
-      )}
-    </div>
-  );
+  useEffect(() => {
+    const flash = location.state?.flash;
+    if (flash) {
+      showToast(flash, "success");
+      navigate(location.pathname, { replace: true, state: null });
+      focusPageHeading();
+    }
+  }, [location.state, location.pathname, navigate, showToast]);
 
-  const renderTOCField = () => (
-    <div className="admin-form__array-field">
-      <label className="admin-form__array-label">Table of Contents</label>
-      {formData.toc.map((item, idx) => (
-        <div key={idx} className="admin-form__array-row">
-          <div style={{ display: "flex", gap: "var(--sp-2)", flex: 1 }}>
-            <Field
-              name={`toc[${idx}].id`}
-              value={item.id}
-              onChange={(v) => handleNestedChange(`toc[${idx}].id`, v)}
-              placeholder="anchor-id"
-              style={{ width: "140px" }}
-            />
-            <Field
-              name={`toc[${idx}].title`}
-              value={item.title}
-              onChange={(v) => handleNestedChange(`toc[${idx}].title`, v)}
-              placeholder="Section Title"
-              style={{ flex: 1 }}
-            />
-          </div>
-          {formData.toc.length > 1 && (
-            <button
-              type="button"
-              className="admin-form__remove-array"
-              onClick={() => removeArrayItem("toc", idx)}
-              aria-label="Remove TOC item"
-            >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M6 6l12 12M18 6l-12 12" />
-              </svg>
-            </button>
-          )}
-        </div>
-      ))}
-      {formData.toc.length < 10 && (
-        <button type="button" className="admin-form__add-array" onClick={() => addArrayItem("toc", { id: "", title: "" })}>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          Add TOC Item
-        </button>
-      )}
-    </div>
-  );
+  const categories = useMemo(() => {
+    const set = new Set(CATEGORY_OPTIONS);
+    posts.forEach((p) => p.category && set.add(p.category));
+    return ["All", ...Array.from(set)];
+  }, [posts]);
 
-  const renderSectionField = (section, sectionIndex) => (
-    <div key={sectionIndex} className="admin-form__section-block">
-      <div className="admin-form__section-block-header">
-        <h4>Section {sectionIndex + 1}</h4>
-        <div className="admin-form__section-block-actions">
-          {sectionIndex > 0 && (
-            <button
-              type="button"
-              className="admin-form__move-btn"
-              onClick={() => {
-                setFormData((prev) => {
-                  const newSections = [...prev.sections];
-                  [newSections[sectionIndex - 1], newSections[sectionIndex]] = [newSections[sectionIndex], newSections[sectionIndex - 1]];
-                  return { ...prev, sections: newSections };
-                });
-              }}
-              aria-label="Move up"
-            >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M18 15l-6-6-6 6" />
-              </svg>
-            </button>
-          )}
-          {sectionIndex < formData.sections.length - 1 && (
-            <button
-              type="button"
-              className="admin-form__move-btn"
-              onClick={() => {
-                setFormData((prev) => {
-                  const newSections = [...prev.sections];
-                  [newSections[sectionIndex], newSections[sectionIndex + 1]] = [newSections[sectionIndex + 1], newSections[sectionIndex]];
-                  return { ...prev, sections: newSections };
-                });
-              }}
-              aria-label="Move down"
-            >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M6 9l6 6 6-6" />
-              </svg>
-            </button>
-          )}
-          {formData.sections.length > 1 && (
-            <button
-              type="button"
-              className="admin-form__remove-section"
-              onClick={() => removeSection(sectionIndex)}
-              aria-label="Remove section"
-            >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M6 6l12 12M18 6l-12 12" />
-              </svg>
-            </button>
-          )}
-        </div>
-      </div>
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return posts.filter((post) => {
+      if (categoryFilter !== "All" && post?.category !== categoryFilter) return false;
+      if (statusFilter !== "All" && (post?.status || "published") !== statusFilter) return false;
+      if (q && !`${post?.title || ""} ${post?.slug || ""} ${post?.excerpt || ""}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [posts, search, categoryFilter, statusFilter]);
 
-      <Field
-        label="Section Heading"
-        name={`sections[${sectionIndex}].heading`}
-        value={section.heading}
-        onChange={(v) => handleNestedChange(`sections[${sectionIndex}].heading`, v)}
-        required
-        placeholder="e.g., The Chemistry of Sun and Water"
-      />
+  const handleDelete = async () => {
+    if (!confirmDelete) return;
+    setBusy(true);
+    try {
+      await removePost(confirmDelete.id);
+      showToast(`"${confirmDelete.title}" was deleted.`);
+      setConfirmDelete(null);
+      focusPageHeading();
+    } catch (error) {
+      showToast(error.message, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
 
-      <label className="admin-form__array-label">Paragraphs</label>
-      {section.paragraphs.map((para, pIdx) => (
-        <div key={pIdx} className="admin-form__array-row">
-          <Field
-            name={`sections[${sectionIndex}].paragraphs[${pIdx}]`}
-            value={para}
-            onChange={(v) => handleNestedChange(`sections[${sectionIndex}].paragraphs[${pIdx}]`, v)}
-            as="textarea"
-            rows={3}
-            placeholder="Write your paragraph here..."
-          />
-          {section.paragraphs.length > 1 && (
-            <button
-              type="button"
-              className="admin-form__remove-array"
-              onClick={() => removeParagraph(sectionIndex, pIdx)}
-              aria-label="Remove paragraph"
-            >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M6 6l12 12M18 6l-12 12" />
-              </svg>
-            </button>
-          )}
-        </div>
-      ))}
-      {section.paragraphs.length < 5 && (
-        <button type="button" className="admin-form__add-array" onClick={() => addParagraph(sectionIndex)}>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          Add Paragraph
-        </button>
-      )}
+  const handleDuplicate = async (post) => {
+    try {
+      const copy = await duplicatePost(post.id);
+      showToast(`"${copy.title}" created as a draft.`);
+    } catch (error) {
+      showToast(error.message, "error");
+    }
+  };
 
-      <div className="admin-form__row" style={{ marginTop: "var(--sp-4)" }}>
-        <Field
-          label="Quote (optional)"
-          name={`sections[${sectionIndex}].quote`}
-          value={section.quote}
-          onChange={(v) => handleNestedChange(`sections[${sectionIndex}].quote`, v)}
-          as="textarea"
-          rows={2}
-          placeholder="Optional pull quote"
-        />
-        <Field
-          label="Quote Author"
-          name={`sections[${sectionIndex}].quoteAuthor`}
-          value={section.quoteAuthor}
-          onChange={(v) => handleNestedChange(`sections[${sectionIndex}].quoteAuthor`, v)}
-          placeholder="— Author Name"
-        />
-      </div>
-
-      <div className="admin-form__row" style={{ marginTop: "var(--sp-4)" }}>
-        <Field
-          label="Inline Image URL (optional)"
-          name={`sections[${sectionIndex}].image`}
-          value={section.image}
-          onChange={(v) => handleNestedChange(`sections[${sectionIndex}].image`, v)}
-          placeholder="https://example.com/image.jpg"
-        />
-        <Field
-          label="Image Caption"
-          name={`sections[${sectionIndex}].imageCaption`}
-          value={section.imageCaption}
-          onChange={(v) => handleNestedChange(`sections[${sectionIndex}].imageCaption`, v)}
-          placeholder="Caption for the image"
-        />
-      </div>
+  const rowActions = (post) => (
+    <div className="ad-rowactions">
+      <Link to={`${ROUTES.adminJournal}/${post.id}/edit`} className="ad-linkbtn">
+        Edit
+      </Link>
+      <button type="button" className="ad-linkbtn" onClick={() => handleDuplicate(post)}>
+        Duplicate
+      </button>
+      <button
+        type="button"
+        className="ad-linkbtn ad-linkbtn--danger"
+        onClick={() => setConfirmDelete(post)}
+      >
+        Delete
+      </button>
     </div>
   );
 
   return (
     <>
-      <PageMeta
-        title={`${isEditing ? "Edit Post" : "Write Post"} | Admin | WovenHaat`}
-        description={isEditing ? "Edit an existing journal post." : "Write a new craft story or article."}
+      <PageMeta title="Journal — Admin | WovenHaat" description="Manage journal stories." />
+      <AdminPageHeader
+        title="Journal"
+        subtitle={`${posts.length} stor${posts.length === 1 ? "y" : "ies"} in the journal. Published posts show on /journal and Home.`}
+        actions={
+          <Button as={Link} to={`${ROUTES.adminJournal}/new`} variant="primary" size="sm">
+            New post
+          </Button>
+        }
       />
 
-      <header className="admin-page-header">
-        <div className="admin-page-header__content">
-          <h1>{isEditing ? "Edit Post" : "Write Post"}</h1>
-          <p className="admin-page-header__subtitle">
-            {isEditing ? "Update your article." : "Create a new journal post for the WovenHaat Journal."}
-          </p>
-        </div>
-        <Link to={ROUTES.adminJournal} className="admin-page-header__action">
-          <Button variant="outline">Cancel</Button>
-        </Link>
-      </header>
-
-      <form onSubmit={handleSubmit} className="admin-form admin-form--journal" noValidate>
-        <div className="admin-form__grid">
-          <div className="admin-form__main">
-            <section className="admin-form__section">
-              <h2>Post Details</h2>
-              <div className="admin-form__row">
-                <Field
-                  label="Title"
-                  name="title"
-                  value={formData.title}
-                  onChange={(v) => handleChange("title", v)}
-                  error={errors.title}
-                  required
-                  placeholder="e.g., Decorating with Burnt Orange and Turquoise"
-                />
-                <Field
-                  label="Slug (URL)"
-                  name="slug"
-                  value={formData.slug}
-                  onChange={(v) => handleChange("slug", v)}
-                  error={errors.slug}
-                  required
-                  placeholder="auto-generated from title"
-                  help="Used in the post URL. Lowercase, hyphens only."
-                />
-              </div>
-
-              <Field
-                label="Excerpt"
-                name="excerpt"
-                value={formData.excerpt}
-                onChange={(v) => handleChange("excerpt", v)}
-                as="textarea"
-                rows={3}
-                error={errors.excerpt}
-                required
-                placeholder="Brief summary shown in listings..."
-              />
-
-              <div className="admin-form__row">
-                <Field
-                  label="Category"
-                  name="category"
-                  as="select"
-                  value={formData.category}
-                  onChange={(v) => handleChange("category", v)}
-                  error={errors.category}
-                  required
-                >
-                  <option value="">Select category</option>
-                  {JOURNAL_CATEGORIES.filter((c) => c !== "All Stories").map((cat) => (
-                    <option key={cat} value={cat}>{cat}</option>
-                  ))}
-                </Field>
-                <Field
-                  label="Read Time (minutes)"
-                  name="readMinutes"
-                  type="number"
-                  min="1"
-                  max="60"
-                  value={formData.readMinutes}
-                  onChange={(v) => handleChange("readMinutes", Number(v) || 5)}
-                />
-              </div>
-
-              <Field
-                label="Featured Post"
-                name="featured"
-                type="checkbox"
-                checked={formData.featured}
-                onChange={(v) => handleChange("featured", v)}
-              />
-
-              <div className="admin-form__row" style={{ marginTop: "var(--sp-4)" }}>
-                <Field
-                  label="Cover Image URL"
-                  name="cover"
-                  value={formData.cover}
-                  onChange={(v) => handleChange("cover", v)}
-                  error={errors.cover}
-                  required
-                  placeholder="https://example.com/cover.jpg"
-                />
-                <Field
-                  label="Alt Text"
-                  name="alt"
-                  value={formData.alt}
-                  onChange={(v) => handleChange("alt", v)}
-                  placeholder="Description for accessibility"
-                />
-              </div>
-            </section>
-
-            <section className="admin-form__section">
-              <h2>Author</h2>
-              <div className="admin-form__row">
-                <Field
-                  label="Name"
-                  name="author.name"
-                  value={formData.author?.name || ""}
-                  onChange={(v) => handleNestedChange("author.name", v)}
-                  placeholder="Meera Rathore"
-                />
-                <Field
-                  label="Role"
-                  name="author.role"
-                  value={formData.author?.role || ""}
-                  onChange={(v) => handleNestedChange("author.role", v)}
-                  placeholder="Design Lead · Jaipur"
-                />
-              </div>
-              <Field
-                label="Avatar URL"
-                name="author.avatar"
-                value={formData.author?.avatar || ""}
-                onChange={(v) => handleNestedChange("author.avatar", v)}
-                placeholder="https://example.com/avatar.jpg"
-              />
-            </section>
-
-            <section className="admin-form__section">
-              <h2>Article Content</h2>
-              <p className="admin-form__help">
-                Structure your article with sections. Each section has a heading, paragraphs, and optional quote/image.
-              </p>
-
-              {formData.sections.length === 0 && (
-                <div className="admin-form__empty-sections">
-                  <p>No sections yet. Add your first section to start writing.</p>
-                  <Button variant="outline" type="button" onClick={addSection}>Add First Section</Button>
-                </div>
-              )}
-
-              {formData.sections.map((section, idx) => renderSectionField(section, idx))}
-
-              {formData.sections.length > 0 && (
-                <button type="button" className="admin-form__add-section" onClick={addSection}>
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                    <path d="M12 5v14M5 12h14" />
-                  </svg>
-                  Add Section
-                </button>
-              )}
-            </section>
-
-            <section className="admin-form__section">
-              <h2>Related Products</h2>
-              <p className="admin-form__help">Product IDs to show in "Shop the Story" section (e.g., wh-001, wh-004)</p>
-              {renderArrayField("productIds", "Product ID", "wh-001")}
-            </section>
-
-            <section className="admin-form__section">
-              <h2>Tags</h2>
-              {renderArrayField("tags", "Tag", "Colour Theory, DMC 900, Living Room")}
-            </section>
+      <section className="ad-panel" aria-labelledby="ad-j-list-heading">
+        <h2 id="ad-j-list-heading" className="visually-hidden">
+          Journal posts
+        </h2>
+        <div className="ad-toolbar" role="search">
+          <div className="ad-field ad-field--grow">
+            <label htmlFor="ad-j-search" className="ad-sr-label">
+              Search posts
+            </label>
+            <input
+              id="ad-j-search"
+              type="search"
+              className="ad-input"
+              placeholder="Search title, slug or excerpt…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
           </div>
+          <div className="ad-field">
+            <label htmlFor="ad-j-cat" className="ad-sr-label">
+              Filter by category
+            </label>
+            <select
+              id="ad-j-cat"
+              className="ad-input ad-input--select"
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+            >
+              {categories.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="ad-field">
+            <label htmlFor="ad-j-status" className="ad-sr-label">
+              Filter by status
+            </label>
+            <select
+              id="ad-j-status"
+              className="ad-input ad-input--select"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="All">All statuses</option>
+              <option value="published">Published</option>
+              <option value="draft">Draft</option>
+            </select>
+          </div>
+        </div>
 
-          <aside className="admin-form__sidebar">
-            <section className="admin-form__section admin-form__section--sticky">
-              <h2>Color Palette Swatches</h2>
-              <p className="admin-form__help">DMC color codes shown in the article palette strip</p>
-              {renderSwatchField()}
-
-              <details style={{ marginTop: "var(--sp-4)" }}>
-                <summary style={{ cursor: "pointer", color: "var(--color-link)" }}>
-                  Quick-add WovenHaat DMC Palette
-                </summary>
+        {filtered.length === 0 ? (
+          <AdminEmpty
+            title={posts.length === 0 ? "No journal posts yet" : "No posts match these filters"}
+            text={
+              posts.length === 0
+                ? "Write your first story for the journal."
+                : "Try another search, category or status."
+            }
+            action={
+              posts.length === 0 ? (
+                <Button as={Link} to={`${ROUTES.adminJournal}/new`} variant="primary" size="sm">
+                  New post
+                </Button>
+              ) : (
                 <Button
                   variant="outline"
                   size="sm"
-                  type="button"
                   onClick={() => {
-                    setFormData((prev) => ({ ...prev, swatches: [...JOURNAL_SWATCHES] }));
+                    setSearch("");
+                    setCategoryFilter("All");
+                    setStatusFilter("All");
                   }}
-                  style={{ marginTop: "var(--sp-2)" }}
                 >
-                  Load Default Palette
+                  Clear filters
                 </Button>
-              </details>
-            </section>
+              )
+            }
+          />
+        ) : (
+          <>
+            <div className="ad-tablewrap ad-tablewrap--full">
+              <table className="ad-table ad-table--manage">
+                <caption className="visually-hidden">Journal posts</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Story</th>
+                    <th scope="col">Category</th>
+                    <th scope="col">Date</th>
+                    <th scope="col" className="ad-num">
+                      Read
+                    </th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((post) => (
+                    <tr key={post.id}>
+                      <th scope="row" className="ad-ordercell">
+                        <span className="ad-prodcell">
+                          <img
+                            src={post.cover}
+                            alt=""
+                            className="ad-prodcell__thumb"
+                            width="40"
+                            height="40"
+                          />
+                          <span>
+                            <span className="ad-prodcell__name">{post.title}</span>
+                            <span className="ad-prodcell__slug">{post.slug}</span>
+                          </span>
+                        </span>
+                      </th>
+                      <td>{post.category}</td>
+                      <td>{post.date}</td>
+                      <td className="ad-num">{post.readMinutes} min</td>
+                      <td>
+                        <StatusPill status={post.status || "published"} />
+                      </td>
+                      <td>{rowActions(post)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
-            <section className="admin-form__section admin-form__section--sticky">
-              <h2>Table of Contents</h2>
-              <p className="admin-form__help">Anchor links for sticky sidebar navigation</p>
-              {renderTOCField()}
-            </section>
+            <ul className="ad-mlist ad-mlist--products-admin" aria-label="Journal posts">
+              {filtered.map((post) => (
+                <li key={post.id}>
+                  <article className="ad-mcard ad-mcard--manage">
+                    <div className="ad-mcard__row">
+                      <img src={post.cover} alt="" className="ad-mcard__thumb" width="48" height="48" />
+                      <div className="ad-mcard__grow">
+                        <span className="ad-mcard__title">{post.title}</span>
+                        <span className="ad-mcard__meta">
+                          {post.category} · {post.date} · {post.readMinutes} min
+                        </span>
+                        <span className="ad-mcard__tags">
+                          <StatusPill status={post.status || "published"} />
+                          {post.featured && <Tag tone="tan">Featured</Tag>}
+                        </span>
+                      </div>
+                    </div>
+                    {rowActions(post)}
+                  </article>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
 
-            <section className="admin-form__section admin-form__section--sticky">
-              <h2>Actions</h2>
-              <div className="admin-form__actions">
-                <Button type="submit" variant="primary" disabled={submitting} block>
-                  {submitting ? "Saving..." : isEditing ? "Save Changes" : "Publish Post"}
-                </Button>
-                <Link to={ROUTES.adminJournal}>
-                  <Button variant="outline" block>Cancel</Button>
-                </Link>
-              </div>
-            </section>
-          </aside>
-        </div>
-      </form>
+      <ConfirmDialog
+        open={!!confirmDelete}
+        title="Delete journal post?"
+        message={
+          confirmDelete
+            ? `Delete "${confirmDelete.title}"? It will disappear from /journal, story pages and Home.`
+            : ""
+        }
+        confirmLabel="Delete post"
+        busy={busy}
+        onConfirm={handleDelete}
+        onCancel={() => {
+          if (!busy) setConfirmDelete(null);
+        }}
+      />
+      <AdminToast toast={toast} onClose={clearToast} />
     </>
   );
 }
 
-// ============================================
-// MAIN EXPORT
-// ============================================
+/* ------------------------------------------------------------------ */
+/* Form                                                                */
+/* ------------------------------------------------------------------ */
+
+function AdminJournalForm({ postId }) {
+  const isNew = postId === "new";
+  const navigate = useNavigate();
+  const posts = useAdminData("journal");
+  const products = useAdminData("products");
+  const { toast, showToast, clearToast } = useAdminToast();
+
+  const [form, setForm] = useState(emptyPost);
+  const [initial, setInitial] = useState(null);
+  const [loading, setLoading] = useState(!isNew);
+  const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
+  const [slugTouched, setSlugTouched] = useState(!isNew);
+  const [readTouched, setReadTouched] = useState(!isNew);
+  const [productSearch, setProductSearch] = useState("");
+  const [coverBusy, setCoverBusy] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const coverRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    if (isNew) {
+      const base = emptyPost();
+      setForm(base);
+      setInitial(JSON.stringify(base));
+      setLoading(false);
+      return undefined;
+    }
+    (async () => {
+      try {
+        const record = await getPost(postId);
+        if (!active) return;
+        if (!record) {
+          showToast("That post no longer exists.", "error");
+          navigate(ROUTES.adminJournal, { replace: true });
+          return;
+        }
+        const next = recordToForm(record);
+        setForm(next);
+        setInitial(JSON.stringify(next));
+        setLoading(false);
+      } catch (error) {
+        if (active) {
+          showToast(error.message, "error");
+          setLoading(false);
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [postId, isNew, navigate, showToast]);
+
+  const dirty = initial !== null && JSON.stringify(form) !== initial;
+
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const handler = (event) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [dirty]);
+
+  const estimated = useMemo(
+    () =>
+      estimateReadMinutes(
+        form.sections.map((s) => ({
+          heading: s.heading,
+          paragraphs: splitParagraphs(s.paragraphs),
+          quote: s.quote
+        }))
+      ),
+    [form.sections]
+  );
+
+  const setField = (key, value) => {
+    setForm((prev) => {
+      const next = { ...prev, [key]: value };
+      if (key === "title" && !slugTouched) next.slug = slugify(value);
+      if (key === "sections" && !readTouched) next.readMinutes = String(estimated);
+      return next;
+    });
+    setErrors((prev) => ({ ...prev, [key]: undefined }));
+  };
+
+  const setSectionField = (index, key, value) => {
+    setForm((prev) => {
+      const sections = prev.sections.map((s, i) => (i === index ? { ...s, [key]: value } : s));
+      const nextEstimate = estimateReadMinutes(
+        sections.map((s) => ({
+          heading: s.heading,
+          paragraphs: splitParagraphs(s.paragraphs),
+          quote: s.quote
+        }))
+      );
+      return { ...prev, sections, ...(readTouched ? {} : { readMinutes: String(nextEstimate) }) };
+    });
+    setErrors((prev) => ({ ...prev, sections: undefined, [`sec-${index}-heading`]: undefined, [`sec-${index}-paragraphs`]: undefined }));
+  };
+
+  const moveSection = (index, direction) => {
+    setForm((prev) => {
+      const target = index + direction;
+      if (target < 0 || target >= prev.sections.length) return prev;
+      const sections = [...prev.sections];
+      [sections[index], sections[target]] = [sections[target], sections[index]];
+      return { ...prev, sections };
+    });
+  };
+
+  const removeSection = (index) => {
+    setForm((prev) => ({
+      ...prev,
+      sections: prev.sections.length > 1 ? prev.sections.filter((_, i) => i !== index) : prev.sections
+    }));
+  };
+
+  const addSection = () => {
+    setForm((prev) => ({ ...prev, sections: [...prev.sections, newSection()] }));
+  };
+
+  const handleCoverFile = async (file) => {
+    if (!file) return;
+    if (!isAcceptedImage(file)) {
+      showToast("Choose a JPG, PNG, WebP, GIF or AVIF image.", "error");
+      return;
+    }
+    setCoverBusy(true);
+    try {
+      const resized = await resizeImageFile(file, 1400);
+      setField("cover", resized.url);
+      showToast("Cover image resized and added.");
+    } catch (error) {
+      showToast(error.message, "error");
+    } finally {
+      setCoverBusy(false);
+      if (coverRef.current) coverRef.current.value = "";
+    }
+  };
+
+  const toggleProduct = (id) => {
+    setForm((prev) => {
+      const key = String(id);
+      const has = prev.productIds.some((x) => String(x) === key);
+      return {
+        ...prev,
+        productIds: has ? prev.productIds.filter((x) => String(x) !== key) : [...prev.productIds, id]
+      };
+    });
+  };
+
+  const productChoices = useMemo(() => {
+    const q = productSearch.trim().toLowerCase();
+    return products
+      .filter((p) => !q || `${p.name} ${p.category} ${p.slug}`.toLowerCase().includes(q))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [products, productSearch]);
+
+  const categoryOptions = useMemo(() => {
+    const set = new Set(CATEGORY_OPTIONS);
+    posts.forEach((p) => p.category && set.add(p.category));
+    return Array.from(set);
+  }, [posts]);
+
+  const validate = () => {
+    const next = {};
+    if (!form.title.trim()) next["ad-j-title"] = "Title is required.";
+    const slug = slugify(form.slug || form.title);
+    if (!slug) next["ad-j-slug"] = "Slug is required.";
+    else if (posts.some((p) => p.slug === slug && String(p.id) !== String(form.id))) {
+      next["ad-j-slug"] = "This slug is already in use. Choose another one.";
+    }
+    if (!form.category.trim()) next["ad-j-category"] = "Category is required.";
+    if (!form.date) next["ad-j-date"] = "Choose a publish date.";
+    if (form.excerpt.trim().length < 10) next["ad-j-excerpt"] = "Write a short excerpt (at least 10 characters).";
+    if (form.authorName.trim().length < 2) next["ad-j-author"] = "Author name is required.";
+    const minutes = Number(form.readMinutes);
+    if (form.readMinutes === "" || !Number.isFinite(minutes) || minutes < 1 || !Number.isInteger(minutes)) {
+      next["ad-j-read"] = "Read time must be a whole number of minutes (1 or more).";
+    }
+    form.sections.forEach((section, index) => {
+      if (!section.heading.trim()) {
+        next[`sec-${index}-heading`] = "Section heading is required.";
+      }
+      if (splitParagraphs(section.paragraphs).length === 0) {
+        next[`sec-${index}-paragraphs`] = "Add at least one paragraph.";
+      }
+    });
+    return next;
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    const nextErrors = validate();
+    setErrors(nextErrors);
+    const keys = Object.keys(nextErrors);
+    if (keys.length) {
+      const el = document.getElementById(keys[0]);
+      if (el) {
+        el.focus();
+        el.scrollIntoView({ block: "center", behavior: "smooth" });
+      }
+      showToast(`${keys.length} field${keys.length === 1 ? "" : "s"} need attention.`, "error");
+      return;
+    }
+    const sections = form.sections.map((s, index) => ({
+      id: s.id || slugify(s.heading) || `section-${index + 1}`,
+      heading: s.heading.trim(),
+      paragraphs: splitParagraphs(s.paragraphs),
+      quote: s.quote.trim(),
+      quoteAuthor: s.quoteAuthor.trim(),
+      image: s.image.trim(),
+      imageCaption: s.imageCaption.trim()
+    }));
+    const payload = {
+      title: form.title.trim(),
+      slug: slugify(form.slug || form.title),
+      category: form.category.trim(),
+      label: form.category.trim(),
+      cover: form.cover.trim(),
+      alt: form.alt.trim() || form.title.trim(),
+      excerpt: form.excerpt.trim(),
+      authorName: form.authorName.trim(),
+      authorRole: form.authorRole.trim(),
+      date: inputToDisplay(form.date) || form.date,
+      readMinutes: Number(form.readMinutes),
+      featured: form.featured,
+      status: form.status,
+      sections,
+      productIds: form.productIds
+    };
+    setSubmitting(true);
+    try {
+      if (isNew) await createPost(payload);
+      else await updatePost(form.id, payload);
+      navigate(ROUTES.adminJournal, {
+        state: { flash: isNew ? "Journal post created." : "Journal post saved." }
+      });
+    } catch (error) {
+      showToast(error.message, "error");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const requestCancel = () => {
+    if (dirty) setDiscardOpen(true);
+    else navigate(ROUTES.adminJournal);
+  };
+
+  if (loading) {
+    return (
+      <>
+        <AdminPageHeader title="Edit post" subtitle="Loading post…" />
+        <div className="ad-panel" role="status" aria-live="polite">
+          <span className="visually-hidden">Loading post…</span>
+          <span className="ad-skel__line ad-skel__line--lg" />
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <PageMeta
+        title={`${isNew ? "New post" : "Edit post"} — Admin | WovenHaat`}
+        description="Write or edit a journal story."
+      />
+      <AdminPageHeader
+        title={isNew ? "New journal post" : "Edit journal post"}
+        subtitle={isNew ? "Write a story for /journal and the Home teaser." : `Editing "${form.title}".`}
+        actions={
+          <Button variant="outline" size="sm" onClick={requestCancel}>
+            Back to journal
+          </Button>
+        }
+      />
+
+      <form className="ad-form" onSubmit={handleSubmit} noValidate>
+        <datalist id="ad-j-cat-list">
+          {categoryOptions.map((c) => (
+            <option key={c} value={c} />
+          ))}
+        </datalist>
+
+        <section className="ad-panel ad-form__section" aria-labelledby="ad-j-basics">
+          <h2 id="ad-j-basics" className="ad-panel__title">
+            Story details
+          </h2>
+          <div className="ad-form__grid">
+            <Input
+              id="ad-j-title"
+              label="Title"
+              value={form.title}
+              onChange={(e) => setField("title", e.target.value)}
+              error={errors["ad-j-title"]}
+              required
+            />
+            <Input
+              id="ad-j-slug"
+              label="Slug"
+              value={form.slug}
+              onChange={(e) => {
+                setSlugTouched(true);
+                setField("slug", e.target.value);
+              }}
+              error={errors["ad-j-slug"]}
+              hint="Used in the /journal/:slug URL. Must be unique."
+              required
+            />
+            <div className="ad-field">
+              <label htmlFor="ad-j-category" className="field__label">
+                Category
+              </label>
+              <input
+                id="ad-j-category"
+                list="ad-j-cat-list"
+                className={`field__control${errors["ad-j-category"] ? " is-invalid" : ""}`}
+                value={form.category}
+                onChange={(e) => setField("category", e.target.value)}
+                aria-invalid={errors["ad-j-category"] ? "true" : undefined}
+                aria-describedby={errors["ad-j-category"] ? "ad-j-category-error" : undefined}
+                required
+              />
+              {errors["ad-j-category"] && (
+                <p id="ad-j-category-error" className="field__error" role="alert">
+                  {errors["ad-j-category"]}
+                </p>
+              )}
+            </div>
+            <Input
+              id="ad-j-date"
+              label="Publish date"
+              type="date"
+              value={form.date}
+              onChange={(e) => setField("date", e.target.value)}
+              error={errors["ad-j-date"]}
+              required
+            />
+            <Input
+              id="ad-j-author"
+              label="Author name"
+              value={form.authorName}
+              onChange={(e) => setField("authorName", e.target.value)}
+              error={errors["ad-j-author"]}
+              required
+            />
+            <Input
+              id="ad-j-role"
+              label="Author role"
+              value={form.authorRole}
+              onChange={(e) => setField("authorRole", e.target.value)}
+              optional
+            />
+            <div className="ad-field">
+              <label htmlFor="ad-j-read" className="field__label">
+                Read time (minutes)
+              </label>
+              <div className="ad-inline">
+                <input
+                  id="ad-j-read"
+                  type="number"
+                  min="1"
+                  step="1"
+                  className={`field__control${errors["ad-j-read"] ? " is-invalid" : ""}`}
+                  value={form.readMinutes}
+                  onChange={(e) => {
+                    setReadTouched(true);
+                    setField("readMinutes", e.target.value);
+                  }}
+                  aria-invalid={errors["ad-j-read"] ? "true" : undefined}
+                  aria-describedby={errors["ad-j-read"] ? "ad-j-read-error" : "ad-j-read-hint"}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setReadTouched(false);
+                    setForm((prev) => ({ ...prev, readMinutes: String(estimated) }));
+                    setErrors((prev) => ({ ...prev, "ad-j-read": undefined }));
+                  }}
+                >
+                  Auto-estimate
+                </Button>
+              </div>
+              {errors["ad-j-read"] ? (
+                <p id="ad-j-read-error" className="field__error" role="alert">
+                  {errors["ad-j-read"]}
+                </p>
+              ) : (
+                <p id="ad-j-read-hint" className="field__hint">
+                  Estimated from the sections: about {estimated} min.
+                </p>
+              )}
+            </div>
+            <Select
+              id="ad-j-status"
+              label="Publish state"
+              value={form.status}
+              onChange={(e) => setField("status", e.target.value)}
+              options={[
+                { value: "published", label: "Published" },
+                { value: "draft", label: "Draft — hidden from storefront" }
+              ]}
+            />
+            <div className="ad-fieldset">
+              <span className="field__label">Flags</span>
+              <div className="ad-checkrow">
+                <label className="ad-check">
+                  <input
+                    type="checkbox"
+                    checked={form.featured}
+                    onChange={(e) => setField("featured", e.target.checked)}
+                  />
+                  <span>Featured story</span>
+                </label>
+              </div>
+            </div>
+          </div>
+          <div className="ad-field">
+            <label htmlFor="ad-j-excerpt" className="field__label">
+              Excerpt
+            </label>
+            <textarea
+              id="ad-j-excerpt"
+              rows={3}
+              className={`field__control${errors["ad-j-excerpt"] ? " is-invalid" : ""}`}
+              value={form.excerpt}
+              onChange={(e) => setField("excerpt", e.target.value)}
+              aria-invalid={errors["ad-j-excerpt"] ? "true" : undefined}
+              aria-describedby={errors["ad-j-excerpt"] ? "ad-j-excerpt-error" : undefined}
+            />
+            {errors["ad-j-excerpt"] && (
+              <p id="ad-j-excerpt-error" className="field__error" role="alert">
+                {errors["ad-j-excerpt"]}
+              </p>
+            )}
+          </div>
+        </section>
+
+        <section className="ad-panel ad-form__section" aria-labelledby="ad-j-cover-heading">
+          <h2 id="ad-j-cover-heading" className="ad-panel__title">
+            Cover image
+          </h2>
+          <div className="ad-banner">
+            {form.cover ? (
+              <img src={form.cover} alt="" className="ad-banner__preview" />
+            ) : (
+              <div className="ad-banner__empty">No cover selected</div>
+            )}
+            <div className="ad-banner__controls">
+              <label htmlFor="ad-j-cover-file" className="field__label">
+                Upload cover
+              </label>
+              <input
+                ref={coverRef}
+                id="ad-j-cover-file"
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                onChange={(e) => handleCoverFile(e.target.files?.[0])}
+                disabled={coverBusy}
+                className="ad-file"
+              />
+              <label htmlFor="ad-j-cover" className="field__label">
+                Or enter a path / URL from /public
+              </label>
+              <input
+                id="ad-j-cover"
+                className="field__control"
+                value={form.cover.startsWith("data:") ? "" : form.cover}
+                onChange={(e) => setField("cover", e.target.value)}
+                placeholder="/product-images-v2/example.webp"
+              />
+              <Input
+                id="ad-j-alt"
+                label="Cover alt text"
+                value={form.alt}
+                onChange={(e) => setField("alt", e.target.value)}
+                hint="Falls back to the title when empty."
+                optional
+              />
+              {coverBusy && (
+                <span className="ad-status" role="status" aria-live="polite">
+                  Resizing image…
+                </span>
+              )}
+            </div>
+          </div>
+        </section>
+
+        <section className="ad-panel ad-form__section" aria-labelledby="ad-j-sections-heading">
+          <div className="ad-panel__head">
+            <h2 id="ad-j-sections-heading" className="ad-panel__title">
+              Sections
+            </h2>
+            <Button type="button" variant="outline" size="sm" onClick={addSection}>
+              Add section
+            </Button>
+          </div>
+          <p className="ad-form__hint">
+            Separate paragraphs with a blank line. Sections become the story body, table of contents and anchors.
+          </p>
+          {errors.sections && (
+            <p className="field__error" role="alert">
+              {errors.sections}
+            </p>
+          )}
+          <ol className="ad-sections">
+            {form.sections.map((section, index) => {
+              const headingErr = errors[`sec-${index}-heading`];
+              const paraErr = errors[`sec-${index}-paragraphs`];
+              return (
+                <li key={section.id} className="ad-sectioncard">
+                  <div className="ad-sectioncard__head">
+                    <h3 className="ad-sectioncard__title">Section {index + 1}</h3>
+                    <div className="ad-sectioncard__tools">
+                      <button
+                        type="button"
+                        className="ad-iconbtn"
+                        onClick={() => moveSection(index, -1)}
+                        disabled={index === 0}
+                        aria-label={`Move section ${index + 1} up`}
+                      >
+                        ↑ Up
+                      </button>
+                      <button
+                        type="button"
+                        className="ad-iconbtn"
+                        onClick={() => moveSection(index, 1)}
+                        disabled={index === form.sections.length - 1}
+                        aria-label={`Move section ${index + 1} down`}
+                      >
+                        ↓ Down
+                      </button>
+                      <button
+                        type="button"
+                        className="ad-iconbtn ad-iconbtn--danger"
+                        onClick={() => removeSection(index)}
+                        disabled={form.sections.length <= 1}
+                        aria-label={`Remove section ${index + 1}`}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                  <div className="ad-field">
+                    <label htmlFor={`sec-${index}-heading`} className="field__label">
+                      Heading
+                    </label>
+                    <input
+                      id={`sec-${index}-heading`}
+                      className={`field__control${headingErr ? " is-invalid" : ""}`}
+                      value={section.heading}
+                      onChange={(e) => setSectionField(index, "heading", e.target.value)}
+                      aria-invalid={headingErr ? "true" : undefined}
+                      aria-describedby={headingErr ? `sec-${index}-heading-error` : undefined}
+                    />
+                    {headingErr && (
+                      <p id={`sec-${index}-heading-error`} className="field__error" role="alert">
+                        {headingErr}
+                      </p>
+                    )}
+                  </div>
+                  <div className="ad-field">
+                    <label htmlFor={`sec-${index}-paragraphs`} className="field__label">
+                      Paragraphs
+                    </label>
+                    <textarea
+                      id={`sec-${index}-paragraphs`}
+                      rows={5}
+                      className={`field__control${paraErr ? " is-invalid" : ""}`}
+                      value={section.paragraphs}
+                      onChange={(e) => setSectionField(index, "paragraphs", e.target.value)}
+                      aria-invalid={paraErr ? "true" : undefined}
+                      aria-describedby={paraErr ? `sec-${index}-paragraphs-error` : undefined}
+                      placeholder="First paragraph…&#10;&#10;Second paragraph…"
+                    />
+                    {paraErr && (
+                      <p id={`sec-${index}-paragraphs-error`} className="field__error" role="alert">
+                        {paraErr}
+                      </p>
+                    )}
+                  </div>
+                  <div className="ad-form__grid">
+                    <Input
+                      id={`sec-${index}-image`}
+                      label="Optional image path / URL"
+                      value={section.image}
+                      onChange={(e) => setSectionField(index, "image", e.target.value)}
+                      placeholder="/product-images-v2/example.webp"
+                      optional
+                    />
+                    <Input
+                      id={`sec-${index}-caption`}
+                      label="Image caption"
+                      value={section.imageCaption}
+                      onChange={(e) => setSectionField(index, "imageCaption", e.target.value)}
+                      optional
+                    />
+                    <Input
+                      id={`sec-${index}-quote`}
+                      label="Pull quote"
+                      value={section.quote}
+                      onChange={(e) => setSectionField(index, "quote", e.target.value)}
+                      optional
+                    />
+                    <Input
+                      id={`sec-${index}-quoteauthor`}
+                      label="Quote author"
+                      value={section.quoteAuthor}
+                      onChange={(e) => setSectionField(index, "quoteAuthor", e.target.value)}
+                      optional
+                    />
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+
+        <section className="ad-panel ad-form__section" aria-labelledby="ad-j-shop-heading">
+          <h2 id="ad-j-shop-heading" className="ad-panel__title">
+            Shop the Story
+          </h2>
+          <p className="ad-form__hint">
+            Pick products to show under the story. Leave empty to fall back to the first three catalogue products.
+          </p>
+          <div className="ad-field">
+            <label htmlFor="ad-j-product-search" className="field__label">
+              Search products
+            </label>
+            <input
+              id="ad-j-product-search"
+              type="search"
+              className="field__control"
+              placeholder="Search by name, category or slug…"
+              value={productSearch}
+              onChange={(e) => setProductSearch(e.target.value)}
+            />
+          </div>
+          <p className="ad-form__hint" aria-live="polite">
+            {form.productIds.length} product{form.productIds.length === 1 ? "" : "s"} linked
+          </p>
+          <ul className="ad-picker">
+            {productChoices.map((product) => {
+              const checked = form.productIds.some((x) => String(x) === String(product.id));
+              return (
+                <li key={product.id}>
+                  <label className={`ad-picker__item${checked ? " is-checked" : ""}`}>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleProduct(product.id)}
+                    />
+                    <img src={product.images?.[0]?.url} alt="" width="40" height="40" />
+                    <span className="ad-picker__text">
+                      <span className="ad-picker__name">{product.name}</span>
+                      <span className="ad-picker__meta">
+                        {product.category} · {formatINR(product.price)}
+                      </span>
+                    </span>
+                    {checked && <Tag tone="tan">Linked</Tag>}
+                  </label>
+                </li>
+              );
+            })}
+            {productChoices.length === 0 && <li className="ad-picker__none">No products match that search.</li>}
+          </ul>
+        </section>
+
+        <div className="ad-formbar">
+          <Button variant="outline" onClick={requestCancel} disabled={submitting}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" loading={submitting}>
+            {isNew ? "Create post" : "Save changes"}
+          </Button>
+        </div>
+      </form>
+
+      <ConfirmDialog
+        open={discardOpen}
+        title="Discard unsaved changes?"
+        message="Your edits to this post will be lost."
+        confirmLabel="Discard changes"
+        cancelLabel="Keep editing"
+        onCancel={() => setDiscardOpen(false)}
+        onConfirm={() => {
+          setDiscardOpen(false);
+          navigate(ROUTES.adminJournal);
+        }}
+      />
+      <AdminToast toast={toast} onClose={clearToast} />
+    </>
+  );
+}
+
 export default function AdminJournal() {
-  const { slug } = useParams();
-
-  if (slug === "new") return <AdminJournalForm />;
-  if (slug && slug !== "new") return <AdminJournalForm />;
-
+  const { pathname } = useLocation();
+  const postId = getPostIdFromPath(pathname);
+  if (postId) return <AdminJournalForm postId={postId} />;
   return <AdminJournalList />;
 }

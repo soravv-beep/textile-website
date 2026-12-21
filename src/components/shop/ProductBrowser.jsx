@@ -121,6 +121,19 @@ export default function ProductBrowser({ list, initialSearch = "", showSearch = 
   const [sort, setSort] = useState(() => propInitialFilters.sort || getInitialFilters().filters.sort || "featured");
   const [showMobile, setShowMobile] = useState(false);
 
+  // Phones: the filters are a bottom sheet, so freeze the page behind it.
+  useEffect(() => {
+    if (!showMobile || !window.matchMedia("(max-width: 767px)").matches) return undefined;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e) => e.key === "Escape" && setShowMobile(false);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = previous;
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [showMobile]);
+
   // Build URL params string for comparison
   const buildUrlParams = useMemo(() => {
     const params = new URLSearchParams();
@@ -260,28 +273,35 @@ export default function ProductBrowser({ list, initialSearch = "", showSearch = 
         ) : (
           <span className="result-count">{summary}</span>
         )}
-        <button
-          type="button"
-          className="filter-mobile button outline"
-          aria-label="Open filters"
-          aria-expanded={showMobile}
-          aria-controls="mobile-filters"
-          onClick={() => setShowMobile(!showMobile)}
-        >
-          <SlidersHorizontal aria-hidden="true" />
-          Filters
-        </button>
-        <label className="sort-select">
-          Sort by
-          <select value={sort} onChange={(e) => setSort(e.target.value)}>
-            <option value="featured">Featured</option>
-            <option value="popular">Popularity</option>
-            <option value="new">New arrivals</option>
-            <option value="low">Price: low to high</option>
-            <option value="high">Price: high to low</option>
-            <option value="rating">Top rated</option>
-          </select>
-        </label>
+        {/* .shop-tools__bar is `display: contents` on desktop (no visual change)
+            and the sticky Filters + Sort row on phones. */}
+        <div className="shop-tools__bar">
+          <button
+            type="button"
+            className="filter-mobile button outline"
+            aria-label={activeChips.length ? `Open filters, ${activeChips.length} active` : "Open filters"}
+            aria-expanded={showMobile}
+            aria-controls="mobile-filters"
+            onClick={() => setShowMobile(!showMobile)}
+          >
+            <SlidersHorizontal aria-hidden="true" />
+            Filters
+            {activeChips.length > 0 && (
+              <span className="filter-mobile__count" aria-hidden="true">{activeChips.length}</span>
+            )}
+          </button>
+          <label className="sort-select">
+            Sort by
+            <select value={sort} onChange={(e) => setSort(e.target.value)}>
+              <option value="featured">Featured</option>
+              <option value="popular">Popularity</option>
+              <option value="new">New arrivals</option>
+              <option value="low">Price: low to high</option>
+              <option value="high">Price: high to low</option>
+              <option value="rating">Top rated</option>
+            </select>
+          </label>
+        </div>
       </div>
 
       {(activeChips.length > 0 || search.trim()) && (
@@ -306,7 +326,16 @@ export default function ProductBrowser({ list, initialSearch = "", showSearch = 
       )}
 
       {showMobile && (
+        <>
+        {/* backdrop, header and footer only show on phones (responsive.css) */}
+        <button type="button" className="sheet-backdrop" aria-label="Close filters" onClick={() => setShowMobile(false)} />
         <div id="mobile-filters" className="mobile-filter-wrap">
+          <div className="sheet-head">
+            <strong>Filters</strong>
+            <button type="button" aria-label="Close filters" onClick={() => setShowMobile(false)}>
+              <X aria-hidden="true" />
+            </button>
+          </div>
           <ProductFilters
             filters={filters}
             setFilter={setFilter}
@@ -315,7 +344,14 @@ export default function ProductBrowser({ list, initialSearch = "", showSearch = 
             namespace="mobile"
             initialFilters={baseFilters}
           />
+          <div className="sheet-foot">
+            <button type="button" onClick={clear}>Clear all</button>
+            <button type="button" className="sheet-apply" onClick={() => setShowMobile(false)}>
+              Show results
+            </button>
+          </div>
         </div>
+        </>
       )}
 
       <div className="shop-layout">

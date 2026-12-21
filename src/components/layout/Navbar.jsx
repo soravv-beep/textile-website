@@ -51,6 +51,7 @@ export default function Navbar() {
   const [cat, setCat] = useState(null);
   const [drawer, setDrawer] = useState(false);
   const [acc, setAcc] = useState(null);
+  const [openCat, setOpenCat] = useState(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [scrollStage, setScrollStage] = useState(0);
 
@@ -100,6 +101,7 @@ export default function Navbar() {
     closeMega();
     setDrawer(false);
     setAcc(null);
+    setOpenCat(null);
     setSearchOpen(false);
   };
 
@@ -196,7 +198,7 @@ export default function Navbar() {
       <div className="announcement-bar">
         <span>CRAFTED WITH CARE · WOVEN WITH HERITAGE</span>
 
-        <Link to="/shop" onClick={go}>
+        <Link to="/collections" onClick={go}>
           EXPLORE COLLECTION <span aria-hidden="true">→</span>
         </Link>
       </div>
@@ -488,25 +490,33 @@ export default function Navbar() {
                       <ul className="sub">
                         {CATEGORIES.map((category) => (
                           <li key={category.slug}>
-                            <button
-                              type="button"
-                              className="drow"
-                              aria-expanded={acc === category.slug}
-                              onClick={() =>
-                                setAcc(
-                                  acc === category.slug
-                                    ? 'collections'
-                                    : category.slug
-                                )
-                              }
-                            >
-                              <span>{category.name}</span>
-                              <span className="drawer-plus">
-                                {acc === category.slug ? '−' : '+'}
-                              </span>
-                            </button>
+                            {/* name opens the category; + shows its sub-links */}
+                            <div style={{ display: 'flex' }}>
+                              <Link
+                                className="drow"
+                                style={{ flex: 1 }}
+                                to={`/collections/${category.slug}`}
+                                onClick={go}
+                              >
+                                <span>{category.name}</span>
+                              </Link>
+                              <button
+                                type="button"
+                                className="drow"
+                                style={{ width: 56, justifyContent: 'center' }}
+                                aria-label={`More in ${category.name}`}
+                                aria-expanded={openCat === category.slug}
+                                onClick={() =>
+                                  setOpenCat(openCat === category.slug ? null : category.slug)
+                                }
+                              >
+                                <span className="drawer-plus">
+                                  {openCat === category.slug ? '−' : '+'}
+                                </span>
+                              </button>
+                            </div>
 
-                            {acc === category.slug && (
+                            {openCat === category.slug && (
                               <div className="sub2">
                                 <Link
                                   to={`/collections/${category.slug}`}

@@ -89,6 +89,7 @@ const orderSchema = new mongoose.Schema(
     status: {
       type: String,
       enum: [
+        "pending",
         "confirmed",
         "processing",
         "shipped",

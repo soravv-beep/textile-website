@@ -129,7 +129,7 @@ const journalPostSchema = new mongoose.Schema(
 
     cover: {
       type: String,
-      required: true,
+      default: "",
       trim: true,
     },
 
@@ -160,10 +160,13 @@ const journalPostSchema = new mongoose.Schema(
 
     sections: {
       type: [sectionSchema],
-      validate: {
-        validator: (sections) => sections.length > 0,
-        message: "At least one article section is required",
-      },
+      default: [],
+    },
+
+    status: {
+      type: String,
+      enum: ["published", "draft"],
+      default: "published",
     },
   },
   {

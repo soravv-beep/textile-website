@@ -13,7 +13,7 @@ import RecentlyViewed from "../components/shop/RecentlyViewed.jsx";
 import ProductGrid from "../components/product/ProductGrid.jsx";
 import SectionHeading from "../components/ui/SectionHeading.jsx";
 import { ROUTES } from "../constants/routes.js";
-import { colorSwatches, products } from "../data/catalog.js";
+import { colorSwatches } from "../data/catalog.js";
 import { useShop } from "../context/shopContext.js";
 import { formatINR as money } from "../utils/format.js";
 import { estimateDelivery, getUnitPrice } from "../utils/shop.js";
@@ -28,7 +28,7 @@ const demoReviews = [
 ];
 
 export default function ProductDetail() {
-  const { wishlist, toggleWish, addToCart, notify, recent, trackViewed, cards, cardHandlers } = useShop();
+  const { products, wishlist, toggleWish, addToCart, notify, recent, trackViewed, cards, cardHandlers } = useShop();
   const navigate = useNavigate();
   const { slug } = useParams();
   const product = products.find((item) => item.slug === slug);
@@ -45,9 +45,9 @@ export default function ProductDetail() {
   useLayoutEffect(() => {
     if (product) {
       trackViewed(product.id);
-      setSize(product.sizes[0]);
+      setSize(product.sizes?.[0] || "");
       setQuantity(1);
-      const uniq = [product.image, product.altImage].filter((v, i, a) => a.indexOf(v) === i);
+      const uniq = [product.image, product.altImage].filter((v, i, a) => v && a.indexOf(v) === i);
       setView(uniq[0] || product.image);
       setTab("Description");
       setPin("");
@@ -55,7 +55,7 @@ export default function ProductDetail() {
       setPinError("");
       setZoom(null);
     }
-  }, [product?.id, trackViewed]);
+  }, [product, trackViewed]);
 
   if (!product) {
     return (

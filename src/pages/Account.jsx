@@ -5,11 +5,12 @@
  * - Add Address modal is fully functional
  * - Drawer on all screen sizes
  */
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useOrders } from "../context/OrdersContext.jsx";
 import { useWishlist } from "../context/WishlistContext.jsx";
+import { useShop } from "../context/shopContext.js";
 import { useCart } from "../context/CartContext.jsx";
 import { useAddress } from "../context/AddressContext.jsx";
 import { ROUTES } from "../constants/routes.js";
@@ -68,6 +69,12 @@ const Icons = {
       <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
     </svg>
   ),
+  Admin: () => (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+      <rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
+    </svg>
+  ),
   Edit: () => (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
@@ -122,10 +129,16 @@ const TABS = [
    Address Form Modal (Add / Edit)
 ──────────────────────────────────────────── */
 const EMPTY_ADDR = { label: "Home", fullName: "", phone: "", address1: "", address2: "", city: "", state: "", pincode: "", isDefault: false };
+const ADDR_ERROR_ID = {
+  fullName: "addr-name", phone: "addr-phone", address1: "addr-line1",
+  city: "addr-city", state: "addr-state", pincode: "addr-pin",
+};
 
-function AddressModal({ initial, onSave, onClose }) {
+function AddressModal({ initial, onSave, onClose, returnFocusTo }) {
   const [f, setF] = useState(initial || EMPTY_ADDR);
   const [errors, setErrors] = useState({});
+  const modalRef = useRef(null);
+  const openerRef = useRef(null);
 
   const set = (k) => (e) => {
     const val = e.target.type === "checkbox" ? e.target.checked : e.target.value;
@@ -147,7 +160,17 @@ function AddressModal({ initial, onSave, onClose }) {
   const handleSubmit = (ev) => {
     ev.preventDefault();
     const e = validate();
-    if (Object.keys(e).length) { setErrors(e); return; }
+    if (Object.keys(e).length) {
+      setErrors(e);
+      const firstId = ADDR_ERROR_ID[Object.keys(e)[0]];
+      requestAnimationFrame(() => {
+        const el = firstId && document.getElementById(firstId);
+        if (!el) return;
+        el.focus({ preventScroll: true });
+        el.scrollIntoView({ block: "center" });
+      });
+      return;
+    }
     onSave(f);
   };
 
@@ -157,12 +180,54 @@ function AddressModal({ initial, onSave, onClose }) {
     return () => { document.body.style.overflow = ""; };
   }, []);
 
+  // Accessibility: focus the first field, trap Tab, Esc closes, restore focus to the opener.
+  useEffect(() => {
+    const el = modalRef.current;
+    openerRef.current = document.activeElement;
+    const focusables = () => (el
+      ? [...el.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])')]
+          .filter((n) => n.getClientRects().length > 0)
+      : []);
+    const nameInput = el && el.querySelector("#addr-name");
+    if (nameInput) nameInput.focus();
+    else focusables()[0]?.focus();
+
+    const onKey = (ev) => {
+      if (ev.key === "Escape") { ev.preventDefault(); onClose(); return; }
+      if (ev.key !== "Tab") return;
+      const list = focusables();
+      if (!list.length) return;
+      const firstEl = list[0];
+      const lastEl = list[list.length - 1];
+      if (ev.shiftKey && document.activeElement === firstEl) { ev.preventDefault(); lastEl.focus(); }
+      else if (!ev.shiftKey && document.activeElement === lastEl) { ev.preventDefault(); firstEl.focus(); }
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      const opener = (returnFocusTo && returnFocusTo.current) || openerRef.current;
+      if (opener && typeof opener.focus === "function") opener.focus();
+    };
+  }, [onClose, returnFocusTo]);
+
+  // Keep the bottom sheet inside the visual viewport when the phone keyboard opens.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const el = modalRef.current;
+    if (!vv || !el) return undefined;
+    const update = () => el.style.setProperty("--sheet-vh", `${Math.round(vv.height)}px`);
+    update();
+    vv.addEventListener("resize", update);
+    return () => vv.removeEventListener("resize", update);
+  }, []);
+
   return (
-    <div className="ac-modal-overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label="Address form">
-      <div className="ac-modal" onClick={(e) => e.stopPropagation()}>
+    <div className="ac-modal-overlay" onClick={onClose}>
+      <div className="ac-modal" ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="addr-modal-title" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+        <div className="ac-sheet-handle" aria-hidden="true" />
         <div className="ac-modal__header">
-          <h3 className="ac-modal__title">{initial?.id ? "Edit Address" : "Add New Address"}</h3>
-          <button className="ac-drawer__close" onClick={onClose} aria-label="Close"><Icons.Close /></button>
+          <h3 className="ac-modal__title" id="addr-modal-title">{initial?.id ? "Edit Address" : "Add New Address"}</h3>
+          <button type="button" className="ac-drawer__close" onClick={onClose} aria-label="Close"><Icons.Close /></button>
         </div>
         <form className="ac-modal__form" onSubmit={handleSubmit} noValidate>
           {/* Label */}
@@ -172,6 +237,7 @@ function AddressModal({ initial, onSave, onClose }) {
               {["Home", "Work", "Other"].map((lbl) => (
                 <button key={lbl} type="button"
                   className={`ac-addr-label-chip${f.label === lbl ? " is-active" : ""}`}
+                  aria-pressed={f.label === lbl}
                   onClick={() => setF((x) => ({ ...x, label: lbl }))}
                 >{lbl}</button>
               ))}
@@ -180,52 +246,70 @@ function AddressModal({ initial, onSave, onClose }) {
 
           <div className="ac-modal__row">
             <div className="ac-field">
-              <label className="ac-field__label">Full Name *</label>
+              <label className="ac-field__label" htmlFor="addr-name">Full Name *</label>
               <input className={`ac-field__input${errors.fullName ? " ac-field__input--err" : ""}`}
-                value={f.fullName} onChange={set("fullName")} placeholder="e.g. Manav Chotai" id="addr-name" />
-              {errors.fullName && <p className="ac-field__err">{errors.fullName}</p>}
+                value={f.fullName} onChange={set("fullName")} placeholder="e.g. Manav Chotai" id="addr-name"
+                autoComplete="name" aria-required="true"
+                aria-invalid={errors.fullName ? "true" : undefined}
+                aria-describedby={errors.fullName ? "addr-name-err" : undefined} />
+              {errors.fullName && <p className="ac-field__err" id="addr-name-err">{errors.fullName}</p>}
             </div>
             <div className="ac-field">
-              <label className="ac-field__label">Mobile *</label>
+              <label className="ac-field__label" htmlFor="addr-phone">Mobile *</label>
               <input className={`ac-field__input${errors.phone ? " ac-field__input--err" : ""}`}
-                value={f.phone} onChange={set("phone")} placeholder="10-digit mobile" inputMode="numeric" id="addr-phone" />
-              {errors.phone && <p className="ac-field__err">{errors.phone}</p>}
+                value={f.phone} onChange={set("phone")} placeholder="10-digit mobile" type="tel" inputMode="numeric" autoComplete="tel" id="addr-phone"
+                aria-required="true"
+                aria-invalid={errors.phone ? "true" : undefined}
+                aria-describedby={errors.phone ? "addr-phone-err" : undefined} />
+              {errors.phone && <p className="ac-field__err" id="addr-phone-err">{errors.phone}</p>}
             </div>
           </div>
 
           <div className="ac-field">
-            <label className="ac-field__label">Address Line 1 *</label>
+            <label className="ac-field__label" htmlFor="addr-line1">Address Line 1 *</label>
             <input className={`ac-field__input${errors.address1 ? " ac-field__input--err" : ""}`}
-              value={f.address1} onChange={set("address1")} placeholder="House / flat / street" id="addr-line1" />
-            {errors.address1 && <p className="ac-field__err">{errors.address1}</p>}
+              value={f.address1} onChange={set("address1")} placeholder="House / flat / street" id="addr-line1" autoComplete="address-line1"
+              aria-required="true"
+              aria-invalid={errors.address1 ? "true" : undefined}
+              aria-describedby={errors.address1 ? "addr-line1-err" : undefined} />
+            {errors.address1 && <p className="ac-field__err" id="addr-line1-err">{errors.address1}</p>}
           </div>
           <div className="ac-field">
-            <label className="ac-field__label">Address Line 2 <span style={{fontWeight:400,color:"var(--color-muted)"}}>(optional)</span></label>
+            <label className="ac-field__label" htmlFor="addr-line2">Address Line 2 <span style={{fontWeight:400,color:"var(--color-muted)"}}>(optional)</span></label>
             <input className="ac-field__input" value={f.address2} onChange={set("address2")}
-              placeholder="Landmark, apartment no." id="addr-line2" />
+              placeholder="Landmark, apartment no." id="addr-line2" autoComplete="address-line2" />
           </div>
 
           <div className="ac-modal__row ac-modal__row--3">
             <div className="ac-field">
-              <label className="ac-field__label">City *</label>
+              <label className="ac-field__label" htmlFor="addr-city">City *</label>
               <input className={`ac-field__input${errors.city ? " ac-field__input--err" : ""}`}
-                value={f.city} onChange={set("city")} placeholder="e.g. Panipat" id="addr-city" />
-              {errors.city && <p className="ac-field__err">{errors.city}</p>}
+                value={f.city} onChange={set("city")} placeholder="e.g. Panipat" id="addr-city" autoComplete="address-level2"
+                aria-required="true"
+                aria-invalid={errors.city ? "true" : undefined}
+                aria-describedby={errors.city ? "addr-city-err" : undefined} />
+              {errors.city && <p className="ac-field__err" id="addr-city-err">{errors.city}</p>}
             </div>
             <div className="ac-field">
-              <label className="ac-field__label">State *</label>
+              <label className="ac-field__label" htmlFor="addr-state">State *</label>
               <select className={`ac-field__input ac-field__select${errors.state ? " ac-field__input--err" : ""}`}
-                value={f.state} onChange={set("state")} id="addr-state">
+                value={f.state} onChange={set("state")} id="addr-state" autoComplete="address-level1"
+                aria-required="true"
+                aria-invalid={errors.state ? "true" : undefined}
+                aria-describedby={errors.state ? "addr-state-err" : undefined}>
                 <option value="">Select state</option>
                 {INDIAN_STATES.map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
-              {errors.state && <p className="ac-field__err">{errors.state}</p>}
+              {errors.state && <p className="ac-field__err" id="addr-state-err">{errors.state}</p>}
             </div>
             <div className="ac-field">
-              <label className="ac-field__label">PIN Code *</label>
+              <label className="ac-field__label" htmlFor="addr-pin">PIN Code *</label>
               <input className={`ac-field__input${errors.pincode ? " ac-field__input--err" : ""}`}
-                value={f.pincode} onChange={set("pincode")} placeholder="6-digit PIN" inputMode="numeric" maxLength={6} id="addr-pin" />
-              {errors.pincode && <p className="ac-field__err">{errors.pincode}</p>}
+                value={f.pincode} onChange={set("pincode")} placeholder="6-digit PIN" inputMode="numeric" maxLength={6} id="addr-pin" autoComplete="postal-code"
+                aria-required="true"
+                aria-invalid={errors.pincode ? "true" : undefined}
+                aria-describedby={errors.pincode ? "addr-pin-err" : undefined} />
+              {errors.pincode && <p className="ac-field__err" id="addr-pin-err">{errors.pincode}</p>}
             </div>
           </div>
 
@@ -273,9 +357,12 @@ const IC = {
   MailSm: () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>,
 };
 
-function ProfileTab({ user, updateProfile }) {
+function ProfileTab({ user, updateProfile, onJump, counts }) {
   const [edit, setEdit] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState({});
+  const [saved, setSaved] = useState(false);
+  const [kbdOpen, setKbdOpen] = useState(false);
 
   const [f, setF] = useState({
     firstName: user?.firstName || (user?.name?.split(" ")[0] || ""),
@@ -284,7 +371,31 @@ function ProfileTab({ user, updateProfile }) {
     dob:       user?.dob       || "",
     gender:    user?.gender    || "",
   });
-  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const set = (k) => (e) => {
+    const v = e.target.value;
+    setF((x) => ({ ...x, [k]: v }));
+    setErrors((x) => {
+      if (!x[k]) return x;
+      const next = { ...x };
+      delete next[k];
+      return next;
+    });
+  };
+
+  /* Hide the fixed action bar while the on-screen keyboard is open (phones). */
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return undefined;
+    const onResize = () => setKbdOpen(window.innerHeight - vv.height > 150);
+    vv.addEventListener("resize", onResize);
+    return () => vv.removeEventListener("resize", onResize);
+  }, []);
+
+  useEffect(() => {
+    if (!saved) return undefined;
+    const t = window.setTimeout(() => setSaved(false), 3500);
+    return () => window.clearTimeout(t);
+  }, [saved]);
 
   useEffect(() => {
     if (!edit) {
@@ -310,7 +421,27 @@ function ProfileTab({ user, updateProfile }) {
   const memberSince = user?.createdAt
     ? new Date(user.createdAt).getFullYear() : null;
 
+  const validate = () => {
+    const e = {};
+    if (!f.firstName.trim()) e.firstName = "First name is required.";
+    if (f.phone.trim() && !/^\d{10}$/.test(f.phone.trim())) e.phone = "Enter a 10-digit mobile number.";
+    if (f.dob && new Date(f.dob) > new Date()) e.dob = "Date of birth cannot be in the future.";
+    return e;
+  };
+
   const handleSave = async () => {
+    const next = validate();
+    setErrors(next);
+    const firstErr = ["firstName", "phone", "dob"].find((k) => next[k]);
+    if (firstErr) {
+      const ids = { firstName: "pf-fname", phone: "pf-phone", dob: "pf-dob" };
+      requestAnimationFrame(() => {
+        const el = document.getElementById(ids[firstErr]);
+        el?.scrollIntoView({ block: "center", behavior: "smooth" });
+        el?.focus({ preventScroll: true });
+      });
+      return;
+    }
     setLoading(true);
     const fullName = [f.firstName.trim(), f.lastName.trim()].filter(Boolean).join(" ");
     await updateProfile({
@@ -323,9 +454,11 @@ function ProfileTab({ user, updateProfile }) {
     });
     setEdit(false);
     setLoading(false);
+    setSaved(true);
   };
 
   const handleCancel = () => {
+    setErrors({});
     setF({
       firstName: user?.firstName || (user?.name?.split(" ")[0] || ""),
       lastName:  user?.lastName  || (user?.name?.split(" ").slice(1).join(" ") || ""),
@@ -343,7 +476,7 @@ function ProfileTab({ user, updateProfile }) {
   const ageDisplay = calcAge(user?.dob);
 
   return (
-    <div className="pf-root">
+    <div className={`pf-root${edit ? " pf-root--editing" : ""}`}>
 
       {/* ══════════════════════════════════════════
           BANNER
@@ -419,6 +552,25 @@ function ProfileTab({ user, updateProfile }) {
           <path d="M100 100 C132 108 158 122 175 140" stroke="rgba(95,34,25,0.05)" strokeWidth="1.5"/>
           <path d="M100 140 C128 146 150 158 164 173" stroke="rgba(95,34,25,0.04)" strokeWidth="1.5"/>
         </svg>
+
+        {saved && (
+          <p className="pf-saved" role="status" aria-live="polite">Profile updated.</p>
+        )}
+
+        {/* Phone-only shortcut chips: jump straight to Orders / Wishlist / Addresses. */}
+        {!edit && onJump && (
+          <div className="pf-chips" role="group" aria-label="Account shortcuts">
+            <button type="button" className="pf-chip" onClick={() => onJump("orders")} id="chip-orders">
+              <strong>{counts.orders}</strong><span>Orders</span>
+            </button>
+            <button type="button" className="pf-chip" onClick={() => onJump("wishlist")} id="chip-wishlist">
+              <strong>{counts.wishlist}</strong><span>Wishlist</span>
+            </button>
+            <button type="button" className="pf-chip" onClick={() => onJump("addresses")} id="chip-addresses">
+              <strong>{counts.addresses}</strong><span>Addresses</span>
+            </button>
+          </div>
+        )}
 
         {!edit ? (
           <>
@@ -530,8 +682,11 @@ function ProfileTab({ user, updateProfile }) {
               <div className="pf-form-grid">
                 <div className="ac-field">
                   <label className="ac-field__label" htmlFor="pf-fname">First Name</label>
-                  <input className="ac-field__input" id="pf-fname" value={f.firstName}
-                    onChange={set("firstName")} placeholder="First name" autoComplete="given-name" />
+                  <input className={`ac-field__input${errors.firstName ? " ac-field__input--err" : ""}`} id="pf-fname" value={f.firstName}
+                    onChange={set("firstName")} placeholder="First name" autoComplete="given-name"
+                    aria-invalid={errors.firstName ? "true" : undefined}
+                    aria-describedby={errors.firstName ? "pf-fname-err" : undefined} />
+                  {errors.firstName && <p className="ac-field__err" id="pf-fname-err">{errors.firstName}</p>}
                 </div>
                 <div className="ac-field">
                   <label className="ac-field__label" htmlFor="pf-lname">Last Name</label>
@@ -540,8 +695,11 @@ function ProfileTab({ user, updateProfile }) {
                 </div>
                 <div className="ac-field">
                   <label className="ac-field__label" htmlFor="pf-dob">Date of Birth</label>
-                  <input className="ac-field__input" id="pf-dob" type="date" value={f.dob}
-                    onChange={set("dob")} max={new Date().toISOString().split("T")[0]} />
+                  <input className={`ac-field__input${errors.dob ? " ac-field__input--err" : ""}`} id="pf-dob" type="date" value={f.dob}
+                    onChange={set("dob")} max={new Date().toISOString().split("T")[0]}
+                    aria-invalid={errors.dob ? "true" : undefined}
+                    aria-describedby={errors.dob ? "pf-dob-err" : undefined} />
+                  {errors.dob && <p className="ac-field__err" id="pf-dob-err">{errors.dob}</p>}
                 </div>
                 <div className="ac-field">
                   <label className="ac-field__label">Age</label>
@@ -559,6 +717,7 @@ function ProfileTab({ user, updateProfile }) {
                       <button key={g} type="button"
                         className={`ac-gender-chip${f.gender === g ? " is-active" : ""}`}
                         onClick={() => setF((x) => ({ ...x, gender: g }))}
+                        aria-pressed={f.gender === g}
                         id={`gender-${g.replace(/\s/g, "-")}`}>
                         {g.charAt(0).toUpperCase() + g.slice(1)}
                       </button>
@@ -576,28 +735,31 @@ function ProfileTab({ user, updateProfile }) {
               </h3>
               <div className="pf-form-grid">
                 <div className="ac-field">
-                  <label className="ac-field__label" htmlFor="pf-phone">Mobile Number</label>
-                  <input className="ac-field__input" id="pf-phone" value={f.phone}
-                    onChange={set("phone")} placeholder="10-digit mobile" inputMode="numeric" autoComplete="tel" />
+                                    <label className="ac-field__label" htmlFor="pf-phone">Mobile Number</label>
+                  <input className={`ac-field__input${errors.phone ? " ac-field__input--err" : ""}`} id="pf-phone" type="tel" value={f.phone}
+                    onChange={set("phone")} placeholder="10-digit mobile" inputMode="tel" autoComplete="tel"
+                    aria-invalid={errors.phone ? "true" : undefined}
+                    aria-describedby={errors.phone ? "pf-phone-err" : undefined} />
+                  {errors.phone && <p className="ac-field__err" id="pf-phone-err">{errors.phone}</p>}
                 </div>
                 <div className="ac-field">
-                  <label className="ac-field__label">
+                  <label className="ac-field__label" htmlFor="pf-email">
                     Email Address{" "}
-                    <span className="ac-field__label-note">(cannot be changed)</span>
+                    <span className="ac-field__label-note" id="pf-email-note">(cannot be changed)</span>
                   </label>
-                  <input className="ac-field__input ac-field__input--readonly" value={user?.email || ""} readOnly />
+                  <input className="ac-field__input ac-field__input--readonly" id="pf-email" value={user?.email || ""} readOnly
+                    aria-describedby="pf-email-note" />
                 </div>
               </div>
             </div>
 
-            <div className="ac-edit-actions">
-              <button className="ac-save-btn" onClick={handleSave} disabled={loading} id="profile-save-btn">
+            <div className={`ac-edit-actions${kbdOpen ? " ac-edit-actions--kbd" : ""}`}>
+              <button type="button" className="ac-save-btn" onClick={handleSave} disabled={loading} id="profile-save-btn">
                 {loading
                   ? <><span className="ac-save-btn__spinner" aria-hidden="true" />Saving…</>
-                  : <><Icons.Edit />Save Changes</>
-                }
+                  : <><Icons.Edit />Save Changes</>}
               </button>
-              <button className="ac-cancel-btn" onClick={handleCancel}>Cancel</button>
+              <button type="button" className="ac-cancel-btn" onClick={handleCancel}>Cancel</button>
             </div>
           </div>
         )}
@@ -617,7 +779,9 @@ function OrdersTab({ orders }) {
         <h2 className="ac-panel__title">My Orders</h2>
         <div className="ac-empty">
           <p className="ac-empty__text">You have not placed any orders yet.</p>
+          <p className="ac-empty__hint">When you place an order, it shows up here with tracking and details.</p>
           <Link to={ROUTES.shop} className="ac-empty__cta">Start Shopping</Link>
+          <Link to={ROUTES.wishlist} className="ac-empty__wish">View your wishlist</Link>
         </div>
       </div>
     );
@@ -626,22 +790,38 @@ function OrdersTab({ orders }) {
     <div className="ac-panel">
       <h2 className="ac-panel__title">My Orders</h2>
       <div className="ac-orders-list">
-        {[...orders].reverse().map((o) => (
+        {orders.map((o) => {
+          const items = o.items || [];
+          const thumbs = items.filter((it) => it.image).slice(0, 3);
+          const extra = items.length - thumbs.length;
+          return (
           <div key={o.id} className="ac-order-card">
             <div className="ac-order-card__top">
               <span className="ac-order-card__id">Order #{o.id}</span>
               <span className="ac-order-badge" style={{ color: STATUS_COLOR[o.status], background: STATUS_COLOR[o.status] + "18" }}>
+                <span className="ac-order-badge__dot" aria-hidden="true" />
                 {STATUS_LABEL[o.status] || o.status}
               </span>
             </div>
             <p className="ac-order-card__meta">
-              {new Date(o.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}
-              {" · "}{o.items?.length || 0} item{(o.items?.length || 0) !== 1 ? "s" : ""}
-              {" · "}{fmt(o.total)}
+              <span className="ac-order-card__summary">
+                {new Date(o.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}
+                {" · "}{items.length} item{items.length !== 1 ? "s" : ""}
+              </span>
+              {" · "}<span className="ac-order-card__total">{fmt(o.total)}</span>
             </p>
+            {thumbs.length > 0 && (
+              <div className="ac-order-card__thumbs" aria-hidden="true">
+                {thumbs.map((it, i) => (
+                  <img key={i} className="ac-order-card__thumb" src={it.image} alt="" width="44" height="44" loading="lazy" />
+                ))}
+                {extra > 0 && <span className="ac-order-card__more">+{extra}</span>}
+              </div>
+            )}
             <Link to={ROUTES.orders} className="ac-order-card__link">View Details</Link>
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -653,6 +833,7 @@ function OrdersTab({ orders }) {
 function WishlistTab() {
   const { items, remove } = useWishlist();
   const { addItem: addToCart } = useCart();
+  const { notify } = useShop();
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
 
@@ -660,6 +841,12 @@ function WishlistTab() {
     if (!isAuthenticated) { navigate(ROUTES.login); return; }
     addToCart(item, 1);
     remove(item.slug);
+    notify(`${item.name} moved to cart.`);
+  };
+
+  const handleRemove = (item) => {
+    remove(item.slug);
+    notify(`Removed ${item.name} from wishlist.`);
   };
 
   if (items.length === 0) {
@@ -667,11 +854,14 @@ function WishlistTab() {
       <div className="ac-panel">
         <h2 className="ac-panel__title">My Wishlist</h2>
         <div className="ac-empty">
-          <div style={{ color: "var(--color-border)", marginBottom: "var(--sp-3)" }}>
+          <div className="ac-empty__icon" style={{ color: "var(--color-border)", marginBottom: "var(--sp-3)" }}>
             <Icons.Wishlist />
           </div>
           <p className="ac-empty__text">Your wishlist is empty. Save items you love!</p>
-          <Link to={ROUTES.shop} className="ac-empty__cta">Explore the Shop</Link>
+          <Link to={ROUTES.shop} className="ac-empty__cta">
+            <span className="ac-empty__cta-desktop">Explore the Shop</span>
+            <span className="ac-empty__cta-phone">Browse the shop</span>
+          </Link>
         </div>
       </div>
     );
@@ -687,7 +877,7 @@ function WishlistTab() {
       </div>
       <div className="ac-wl-grid">
         {items.map((item) => (
-          <div key={item.slug} className="ac-wl-card">
+          <div key={item.slug} className={`ac-wl-card${item.stock === 0 ? " ac-wl-card--oos" : ""}`}>
             <Link to={`/product/${item.slug}`} className="ac-wl-card__img-wrap">
               {item.image
                 ? <img src={item.image} alt={item.name} loading="lazy" className="ac-wl-card__img" />
@@ -715,8 +905,8 @@ function WishlistTab() {
                 </button>
                 <button
                   className="ac-wl-card__remove-btn"
-                  onClick={() => remove(item.slug)}
-                  aria-label={`Remove ${item.name}`}
+                  onClick={() => handleRemove(item)}
+                  aria-label={`Remove ${item.name} from wishlist`}
                 >
                   <Icons.Trash />
                 </button>
@@ -735,12 +925,16 @@ function WishlistTab() {
 function AddressesTab() {
   const { addresses, addAddress, updateAddress, removeAddress, setDefault } = useAddress();
   const [modal, setModal] = useState(null); // null | "add" | address-object (for edit)
+  const closeModal = useCallback(() => setModal(null), []);
+  const openerRef = useRef(null);
+  const openAdd = (e) => { openerRef.current = e.currentTarget; setModal("add"); };
+  const openEdit = (a) => (e) => { openerRef.current = e.currentTarget; setModal(a); };
 
-  const handleSave = (formData) => {
+  const handleSave = async (formData) => {
     if (modal?.id) {
-      updateAddress(modal.id, formData);
+      await updateAddress(modal.id, formData);
     } else {
-      addAddress(formData);
+      await addAddress(formData);
     }
     setModal(null);
   };
@@ -751,7 +945,7 @@ function AddressesTab() {
         <h2 className="ac-panel__title" style={{ marginBottom: 0, borderBottom: "none", paddingBottom: 0 }}>
           Saved Addresses
         </h2>
-        <button className="ac-add-addr-btn" onClick={() => setModal("add")} id="add-address-btn">
+        <button className="ac-add-addr-btn" onClick={openAdd} id="add-address-btn">
           <Icons.Plus /> Add Address
         </button>
       </div>
@@ -759,6 +953,9 @@ function AddressesTab() {
       {addresses.length === 0 ? (
         <div className="ac-empty" style={{ paddingTop: "var(--sp-6)" }}>
           <p className="ac-empty__text">No saved addresses yet.</p>
+          <button type="button" className="ac-empty__cta ac-addr-empty__cta" onClick={openAdd}>
+            <span className="ac-empty__cta-phone">Add your first address</span>
+          </button>
         </div>
       ) : (
         <div className="ac-addr-list">
@@ -770,15 +967,15 @@ function AddressesTab() {
                   {a.isDefault && <span className="ac-addr-card__default-badge">Default</span>}
                 </div>
                 <div className="ac-addr-card__actions">
-                  <button className="ac-addr-card__edit" onClick={() => setModal(a)} title="Edit">
+                  <button className="ac-addr-card__edit" onClick={openEdit(a)} title="Edit" aria-label={`Edit ${a.label} address`}>
                     <Icons.Edit />
                   </button>
-                  <button className="ac-addr-card__del" onClick={() => removeAddress(a.id)} title="Delete">
+                  <button className="ac-addr-card__del" onClick={() => removeAddress(a.id)} title="Delete" aria-label={`Delete ${a.label} address`}>
                     <Icons.Trash />
                   </button>
                 </div>
               </div>
-              <p className="ac-addr-card__name">{a.fullName} · {a.phone}</p>
+              <p className="ac-addr-card__name">{a.fullName} · <a className="ac-addr-card__tel" href={`tel:${a.phone}`}>{a.phone}</a></p>
               <p className="ac-addr-card__line">
                 {a.address1}{a.address2 ? `, ${a.address2}` : ""}, {a.city}, {a.state} – {a.pincode}
               </p>
@@ -797,7 +994,8 @@ function AddressesTab() {
         <AddressModal
           initial={modal === "add" ? null : modal}
           onSave={handleSave}
-          onClose={() => setModal(null)}
+          onClose={closeModal}
+          returnFocusTo={openerRef}
         />
       )}
     </div>
@@ -807,19 +1005,26 @@ function AddressesTab() {
 /* ────────────────────────────────────────────
    Payment Methods Tab
 ──────────────────────────────────────────── */
-function PaymentTab() {
+function PaymentTab({ user }) {
+  // Masked card display: holder initials only, never the full name or number.
+  const initials = (user?.name || [user?.firstName, user?.lastName].filter(Boolean).join(" ") || "")
+    .trim().split(/\s+/).filter(Boolean).slice(0, 2)
+    .map((w) => w[0].toUpperCase()).join("") || "—";
   return (
     <div className="ac-panel">
       <h2 className="ac-panel__title">Payment Methods</h2>
       <div className="ac-pay-list">
         <div className="ac-pay-card">
           <span className="ac-pay-card__icon"><Icons.Payment /></span>
-          <div>
+          <div className="ac-pay-card__body">
             <p className="ac-pay-card__name">VISA ending in 4242</p>
             <p className="ac-pay-card__exp">Expires 12/26</p>
           </div>
           <span className="ac-pay-card__default">Default</span>
+          <p className="ac-pay-card__number" aria-label="Card ending in 4242">•••• •••• •••• 4242</p>
+          <span className="ac-pay-card__holder" aria-label={`Card holder initials ${initials.split("").join(" ")}`}>{initials}</span>
         </div>
+        <p className="ac-pay-reassure">Card details are shown masked: last 4 digits, expiry and holder initials.</p>
         <button className="ac-addr-add" id="add-payment-btn">+ Add Payment Method</button>
       </div>
     </div>
@@ -832,15 +1037,38 @@ function PaymentTab() {
 export default function AccountPage() {
   const { user, logout, updateProfile } = useAuth();
   const { orders } = useOrders();
+  const { items: wishItems } = useWishlist();
+  const { addresses } = useAddress();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("profile");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerRef = useRef(null);
 
+  /* Esc closes the drawer, Tab stays inside it, and focus returns to where it
+     was when the drawer closes. */
   useEffect(() => {
-    if (!drawerOpen) return;
-    const onKey = (e) => { if (e.key === "Escape") setDrawerOpen(false); };
+    if (!drawerOpen) return undefined;
+    const drawer = drawerRef.current;
+    const prevFocus = document.activeElement;
+    const focusables = () => Array.from(
+      drawer?.querySelectorAll("button, a[href], input, [tabindex]:not([tabindex='-1'])") || []
+    ).filter((el) => !el.disabled);
+    focusables()[0]?.focus();
+    const onKey = (e) => {
+      if (e.key === "Escape") { setDrawerOpen(false); return; }
+      if (e.key !== "Tab") return;
+      const list = focusables();
+      if (!list.length) return;
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      if (prevFocus instanceof HTMLElement) prevFocus.focus();
+    };
   }, [drawerOpen]);
 
   useEffect(() => {
@@ -853,14 +1081,16 @@ export default function AccountPage() {
     navigate(ROUTES.login, { replace: true });
   };
 
+  const counts = { orders: orders.length, wishlist: wishItems.length, addresses: addresses.length };
+
   const renderContent = () => {
     switch (activeTab) {
-      case "profile":   return <ProfileTab user={user} updateProfile={updateProfile} />;
+      case "profile":   return <ProfileTab user={user} updateProfile={updateProfile} onJump={setActiveTab} counts={counts} />;
       case "orders":    return <OrdersTab orders={orders} />;
       case "wishlist":  return <WishlistTab />;
       case "addresses": return <AddressesTab />;
-      case "payment":   return <PaymentTab />;
-      default:          return <ProfileTab user={user} updateProfile={updateProfile} />;
+      case "payment":   return <PaymentTab user={user} />;
+      default:          return <ProfileTab user={user} updateProfile={updateProfile} onJump={setActiveTab} counts={counts} />;
     }
   };
 
@@ -885,6 +1115,19 @@ export default function AccountPage() {
         </li>
       ))}
       <li className="ac-sidebar__list-divider" />
+      {user?.role === "admin" && (
+        <li>
+          <Link
+            to={ROUTES.adminDashboard}
+            className="ac-nav-item"
+            onClick={() => onItemClick?.()}
+            id="nav-admin-dashboard"
+          >
+            <span className="ac-nav-item__icon"><Icons.Admin /></span>
+            <span>Admin Dashboard</span>
+          </Link>
+        </li>
+      )}
       <li>
         <button className="ac-nav-item ac-nav-item--logout"
           onClick={() => { onItemClick?.(); handleLogout(); }} id="nav-logout-btn">
@@ -900,17 +1143,19 @@ export default function AccountPage() {
       <PageMeta title="My Account — WovenHaat" description="Manage your profile, orders, addresses and payment methods." />
       <div className="ac-page">
         <Container>
+          <h1 className="visually-hidden">My Account</h1>
           {/* Mobile-only top bar */}
           <div className="ac-topbar">
             <button className="ac-drawer-toggle" onClick={() => setDrawerOpen(true)}
               aria-label="Open account menu" aria-expanded={drawerOpen} id="account-drawer-toggle">
               <Icons.Menu />
             </button>
-            <div className="ac-topbar__info">
+            <button type="button" className="ac-topbar__info" onClick={() => setDrawerOpen(true)}
+              aria-label={`Open account menu, current section ${activeLabel}`}>
               <span className="ac-topbar__section">My Account</span>
-              <span className="ac-topbar__arrow">›</span>
+              <span className="ac-topbar__arrow" aria-hidden="true">›</span>
               <span className="ac-topbar__active">{activeLabel}</span>
-            </div>
+            </button>
           </div>
 
           {/* Two-column layout: sidebar + content */}
@@ -957,6 +1202,7 @@ export default function AccountPage() {
 
       {/* Mobile Drawer panel */}
       <div className={`ac-drawer${drawerOpen ? " ac-drawer--open" : ""}`}
+        ref={drawerRef}
         role="dialog" aria-modal="true" aria-label="Account menu">
         <div className="ac-drawer__header">
           <span className="ac-drawer__title">My Account</span>

@@ -158,6 +158,21 @@ const productSchema = new mongoose.Schema(
       default: false,
     },
 
+    care: {
+      type: String,
+      default: "",
+    },
+
+    seoTitle: {
+      type: String,
+      default: "",
+    },
+
+    seoDescription: {
+      type: String,
+      default: "",
+    },
+
     status: {
       type: String,
       enum: ["active", "draft", "archived"],

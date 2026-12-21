@@ -66,6 +66,11 @@ const contactEnquirySchema = new mongoose.Schema(
       enum: ["new", "contacted", "resolved", "closed"],
       default: "new",
     },
+    adminNotes: {
+      type: String,
+      default: "",
+      trim: true,
+    },
   },
   {
     timestamps: true,

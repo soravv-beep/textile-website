@@ -152,6 +152,7 @@ export default function Lookbook() {
                         className="lb-card__img"
                         loading="lazy"
                       />
+                    </button>
 
                       {/* Hotspot Pins */}
                       {look.hotspots.map((spot, sIdx) => (
@@ -173,8 +174,6 @@ export default function Lookbook() {
                           </svg>
                         </button>
                       ))}
-
-                    </button>
                   </div>
                 </div>
               ))}
