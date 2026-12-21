@@ -626,15 +626,25 @@ function buildSnapshot() {
       productIds: record.productIds || []
     }));
 
-  const homeCategories = publishedCollections
-    .filter((record) => record.type === "category")
-    .map((record) => ({
-      slug: record.slug,
-      name: record.name,
-      to: collectionPath(record.slug),
-      image: record.homeImage || record.banner || DEFAULT_PRODUCT_IMAGE,
-      alt: record.homeAlt || record.name
-    }));
+  /* The Home band is a fixed four-column layout, so it keeps the four seed
+     categories in their original order. Admin edits (name, image, alt) and
+     unpublish/delete changes still come through; extra categories stay off
+     Home. */
+  const homeCategories = seedHomeCategories
+    .map((home) => {
+      const record = publishedCollections.find(
+        (item) => item.type === "category" && item.slug === home.slug
+      );
+      if (!record) return null;
+      return {
+        slug: record.slug,
+        name: record.name,
+        to: collectionPath(record.slug),
+        image: record.homeImage || home.image,
+        alt: record.homeAlt || home.alt
+      };
+    })
+    .filter(Boolean);
 
   const journalPosts = mergedJournalRecords
     .filter((record) => record.status !== "draft")

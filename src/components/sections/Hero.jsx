@@ -12,17 +12,35 @@
  *
  * Uses target project's unsplash utility for images/video.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useReducedMotion } from "../../hooks/useReducedMotion.js";
 import { ROUTES } from "../../constants/routes.js";
 
-// H.264 3844×2160, 14.55 s — served from public/
-const HERO_VIDEO = "/hero-handwoven-08.mp4";
+// H.264 3844×2160, 14.55 s — served from public/ (desktop)
+const HERO_VIDEO_DESKTOP = "/hero-handwoven-08.mp4";
+// H.264 1080×1920, 14 s — served from public/ (mobile portrait)
+const HERO_VIDEO_MOBILE = "/hero-handwoven-mobile.mp4";
+const MOBILE_HERO_QUERY = "(max-width: 767px)";
 
 export default function Hero() {
   const videoRef = useRef(null);
   const reduced = useReducedMotion();
+  const [isMobile, setIsMobile] = useState(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return false;
+    return window.matchMedia(MOBILE_HERO_QUERY).matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return undefined;
+    const mq = window.matchMedia(MOBILE_HERO_QUERY);
+    const onChange = (event) => setIsMobile(event.matches);
+    setIsMobile(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  const heroVideo = isMobile ? HERO_VIDEO_MOBILE : HERO_VIDEO_DESKTOP;
 
   // Play background video on all screens (matching WOVENHAAT)
   // On reduced motion, never play video
@@ -42,12 +60,13 @@ export default function Hero() {
     return () => {
       video.pause();
     };
-  }, [reduced]);
+  }, [reduced, heroVideo]);
 
   return (
     <section className="hero" aria-label="Featured collection">
       {/* Background video */}
       <video
+        key={heroVideo}
         className="hero__video"
         ref={videoRef}
         autoPlay
@@ -57,7 +76,7 @@ export default function Hero() {
         preload="metadata"
         aria-hidden="true"
       >
-        <source src={HERO_VIDEO} type="video/mp4" />
+        <source src={heroVideo} type="video/mp4" />
       </video>
 
       {/* Fine texture overlay */}

@@ -42,7 +42,7 @@ export default function FlipProductCard({
 }) {
   const {
     id, slug, name, images = [], price, compareAtPrice, description, badge,
-    rating, reviewCount, compared = false, isWishlisted = false
+    rating, reviewCount, compared = false, isWishlisted = false, inStock = true
   } = front ?? {};
 
   const [wished, setWished] = useState(Boolean(isWishlisted));
@@ -83,7 +83,7 @@ export default function FlipProductCard({
   };
 
   const buy = async () => {
-    if (cartState !== "idle") return;
+    if (!inStock || cartState !== "idle") return;
     setCartState("loading");
     try {
       await onAddToCart?.(id, { id, slug, name, price });
@@ -100,9 +100,11 @@ export default function FlipProductCard({
     pointerType.current = event.pointerType || "mouse";
   };
 
-  /** Tap-to-open for touch / pen: desktop keeps plain navigation on click. */
+  /** Tap-to-open for touch / pen: desktop keeps plain navigation on click.
+   *  On phones a tap goes straight to the product page — the card never flips. */
   const handleHitClick = (event) => {
     if (pointerType.current === "mouse") return;
+    if (window.matchMedia("(max-width: 767px)").matches) return;
     event.preventDefault();
     setRevealed((value) => !value);
   };
@@ -114,6 +116,7 @@ export default function FlipProductCard({
         "fpc",
         photo ? "fpc--photo" : "",
         revealed ? "is-revealed" : "",
+        inStock ? "" : "is-out-of-stock",
         className
       ].filter(Boolean).join(" ")}
       style={photo ? { "--fpc-photo": `url("${photo}")` } : undefined}
@@ -139,6 +142,7 @@ export default function FlipProductCard({
             draggable="false"
           />
         )}
+        {!inStock && <span className="fpc__oos">Out of stock</span>}
       </div>
 
       {/* Gradient + frosted blur behind the text once the card is open */}
@@ -151,7 +155,7 @@ export default function FlipProductCard({
           type="button"
           className={`fpc__compare${compared ? " is-on" : ""}`}
           aria-pressed={compared}
-          aria-label={`Compare ${name}`}
+          aria-label={compared ? `Remove ${name} from compare` : `Add ${name} to compare`}
           title={compared ? "Added to compare" : "Compare"}
           onClick={() => onToggleCompare(id)}
         >
@@ -165,7 +169,7 @@ export default function FlipProductCard({
         type="button"
         className={`fpc__heart${wished ? " is-wished" : ""}`}
         aria-pressed={wished}
-        aria-label={wished ? `Remove ${name} from wishlist` : `Save ${name} to wishlist`}
+        aria-label={wished ? `Remove ${name} from wishlist` : `Add ${name} to wishlist`}
         onClick={toggleWishlist}
       >
         <svg viewBox="0 0 24 24" fill={wished ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -186,7 +190,7 @@ export default function FlipProductCard({
               <path d={STAR_PATH} />
             </svg>
             <b>{rating}</b>
-            {reviewCount != null && <span>({reviewCount})</span>}
+            {reviewCount != null && <span className="fpc__reviews">({reviewCount})</span>}
           </p>
         )}
         {description && <p className="fpc__desc">{description}</p>}
@@ -200,8 +204,8 @@ export default function FlipProductCard({
             type="button"
             className="fpc__buy"
             onClick={buy}
-            disabled={cartState === "loading"}
-            aria-label={`Add ${name} to cart`}
+            disabled={cartState === "loading" || !inStock}
+            aria-label={!inStock ? `${name} is out of stock` : `Add ${name} to bag`}
           >
             {cartState === "added" ? (
               <>
@@ -210,8 +214,12 @@ export default function FlipProductCard({
                 </svg>
                 Added
               </>
+            ) : !inStock ? (
+              "Out of stock"
             ) : (
-              "Add to cart"
+              <>
+                Add<span className="fpc__buy-desktop"> to cart</span><span className="fpc__buy-phone"> to bag</span>
+              </>
             )}
           </button>
         </div>

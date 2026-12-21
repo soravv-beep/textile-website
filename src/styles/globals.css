@@ -1883,6 +1883,12 @@ header.nav::after {
 .fpc__buy:hover { transform: translateY(-1px); box-shadow: 0 12px 22px rgba(62, 45, 34, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.12); }
 .fpc__buy:active { transform: translateY(1px) scale(0.98); }
 .fpc__buy:disabled { opacity: 0.7; cursor: progress; }
+/* Desktop label is "Add to cart"; the phone block in mobile-dev1.css swaps in
+   "Add to bag" through these two spans. Out-of-stock tag is phone-only. */
+.fpc__buy-phone { display: none; }
+.fpc__oos { display: none; }
+/* Desktop: the Filters + Sort wrapper is transparent to the .shop-tools grid. */
+.shop-tools__bar { display: contents; }
 
 /* ---------- badge, compare and rating (Shop extras) ---------- */
 .fpc__badge {

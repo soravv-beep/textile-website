@@ -18,9 +18,32 @@
       lines and icons shrank.
    7. Footer links were always open (five stacked lists), social links were
       36px circles, and there was no way back to the top.
-   8. No persistent navigation: past the header, Shop / Bag / Account were only
-      reachable by scrolling back up.
-   ============================================================ */
+     8. No persistent navigation: past the header, Shop / Bag / Account were only
+     reachable by scrolling back up.
+
+  SHOP PHONE AUDIT (360 / 390 / 430 px — root causes, measured in devtools):
+  A. Toolbar overlaps the navbar. globals.css `header.nav.stage-1/2/3 {
+     background: transparent }` (specificity 0,2,1) beats the phone
+     `header.nav { background: var(--color-chrome) }` (0,1,1), so on a
+     non-home page the fixed 56px header is TRANSPARENT at scroll stage 1/2/3.
+     Page content scrolls behind it and shows through over the WOVENHAAT
+     wordmark and the search / wishlist / bag / menu icons. The phone header
+     must be solid at every stage (Home keeps its over-hero transparency).
+  B. The toolbar itself is `position: static; z-index: auto` (no sticky offset
+     at all), so the search / Filters / Sort row scrolls under the fixed
+     header. Its Filters button, Sort box, result count and title copy also
+     pick up the desktop `--art-scrim` overlay rule in globals.css (the dark
+     translucent band with white text), which is what looked like a white box
+     floating over the header icons. Result count sat on that scrim directly
+     over the velvet artwork.
+  C. Shop tiles are FlipProductCard (.fpc): `.fpc__foot` is a flex ROW with a
+     nowrap, `flex: none` pill `.fpc__buy`; in a ~155px 2-column tile the
+     price + button cannot fit and `.fpc { overflow: hidden }` clips the
+     button on the right. `.fpc__heart` / `.fpc__compare` were 48px blurred
+     glass squares side by side (~96px over a ~139px image) covering the
+     badge. Card radius 34px / image radius 26px read as a pill, and the body
+     kept a 2-line description + a 1.12rem name that breaks badly.
+  ============================================================ */
 
 /* Tab bar is phone-only; the component is mounted on every route. */
 .mtab { display: none; }
@@ -257,7 +280,13 @@
   }
 
   /* ---------- Home: hero ---------- */
-  .hero { min-height: 560px; }
+  /* .app-main keeps 12px side margins on phones, which boxed the hero and left
+     a gap beside the video. Cancel them on the hero only, so the video reaches
+     both screen edges; the copy keeps its old inset (12 + 16 = 28px). */
+  .hero { min-height: 560px; margin-inline: -12px; width: auto; }
+
+  /* Mobile portrait video (9:16) stays centered instead of desktop's 34% left crop. */
+  .hero__video { object-position: center center; }
 
   /* The tab bar is fixed over the bottom 56px on Home, so the hero stops
      above it instead of sliding its second CTA underneath. */
@@ -281,7 +310,7 @@
      the only visible brand line above the CTAs, so it comes back. */
   .hero__signature {
     display: block;
-    left: 16px;
+    left: 28px;
     right: auto;
     bottom: 47%;
     text-align: left;
@@ -299,8 +328,8 @@
   }
 
   .hero__actions {
-    left: 16px;
-    right: 16px;
+    left: 28px;
+    right: 28px;
     bottom: calc(56px + 16px + env(safe-area-inset-bottom));
     flex-direction: column;
     align-items: stretch;
@@ -322,7 +351,7 @@
   }
 
   .hero__bottom-left { display: none; }
-  .hero__copyright { right: 16px; bottom: calc(56px + 8px); font-size: 10px; color: var(--color-bg); }
+  .hero__copyright { right: 28px; bottom: calc(56px + 8px); font-size: 10px; color: var(--color-bg); }
 
   /* ---------- Home: trust strip as a rail ---------- */
   .cat-strip { padding-inline: 12px; }
@@ -459,6 +488,550 @@
   .preview-card h3,
   .fpc__name { text-wrap: balance; }
   p { text-wrap: pretty; }
+}
+
+/* ============================================================
+   SHOP TOOLBAR + PRODUCT CARD — PHONE REDESIGN (<= 767px only)
+   Root causes measured at 360 / 390 / 430 px are documented at the top of
+   this file (A: transparent phone header beats the solid rule; B: static
+   toolbar picks up the --art-scrim overlay; C: row foot + 48px glass
+   buttons clip the buy pill and cover the badge).
+   Desktop (768px and up) is not touched by anything below.
+   ============================================================ */
+@media (max-width: 767px) {
+  /* ---------- Navbar: solid at every scroll stage on phones ---------- */
+  /* The stage-specific selectors are required to beat globals.css
+     `header.nav.stage-1/2/3 { background: transparent }`. */
+  header.nav,
+  header.nav.solid,
+  header.nav.stage-1,
+  header.nav.stage-2,
+  header.nav.stage-3 {
+    background: var(--color-chrome);
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--color-tag) 18%, transparent);
+  }
+  /* Home keeps its transparent over-hero bar for the first 40px. */
+  .app-shell.has-hero header.nav.stage-1 {
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--velvet) 58%, transparent),
+      transparent
+    );
+    box-shadow: none;
+  }
+
+  /* ---------- Shop layout: 12px side padding, 12px gap, 2 columns ---------- */
+  /* .app-main already supplies the 12px side margins; drop the desktop
+     shell gutter (16px) so the grid sits on 12px and the sticky bar bleeds. */
+  .shop-scope .shell { width: 100%; padding-inline: 0; }
+  .shop-scope .product-grid,
+  .shop-scope .product-grid--shop {
+    gap: 12px;
+    align-items: stretch;
+  }
+
+  /* ---------- Shop toolbar: sticky directly under the 56px header ---------- */
+  /* display: contents lets the sticky row use .page-main (which spans the
+     whole grid) as its containing block, while the search box stays above. */
+  .shop-scope .shop-tools { display: contents; }
+
+  .shop-scope .shop-search {
+    width: 100%;
+    max-width: none;
+    height: 48px;
+    margin: 0 0 8px;
+    padding: 0 12px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--espresso);
+  }
+  .shop-scope .shop-search svg { width: 18px; height: 18px; color: var(--color-muted); }
+  .shop-scope .shop-search input {
+    color: var(--espresso);
+    font-size: 16px;
+  }
+  .shop-scope .shop-search input::placeholder { color: var(--color-muted); opacity: 1; }
+
+  /* Collections pass no search box; their summary line duplicates result-line. */
+  .shop-scope .result-count { display: none; }
+
+  .shop-scope .shop-tools__bar {
+    --color-text: var(--espresso);
+    --ink: var(--espresso);
+    --color-primary: var(--romance);
+    --color-accent: var(--romance);
+    position: sticky;
+    top: 56px;
+    z-index: 900; /* below navbar (1000) and drawers (1100), above the grid */
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 -12px 0;
+    padding: 8px 12px;
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  /* Filters button: 48px high, surface + dark text (AA), count badge. */
+  .shop-scope .shop-tools__bar .filter-mobile.button.outline {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: auto;
+    height: 48px;
+    min-height: 48px;
+    margin: 0;
+    padding: 0 14px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-surface);
+    color: var(--espresso);
+    box-shadow: none;
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .shop-scope .shop-tools__bar .filter-mobile.button.outline svg { width: 18px; height: 18px; }
+  .shop-scope .shop-tools__bar .filter-mobile.button.outline:active { transform: scale(0.98); }
+  .shop-scope .shop-tools__bar .filter-mobile__count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: var(--radius-pill);
+    background: var(--color-primary);
+    color: var(--color-surface);
+    font-family: var(--font-body);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Sort: styled native select, 48px high, fills the rest of the row. */
+  .shop-scope .shop-tools__bar .sort-select {
+    position: relative;
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+    color: var(--espresso);
+    font-size: 0;
+    line-height: 0;
+  }
+  .shop-scope .shop-tools__bar .sort-select select {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 48px;
+    min-height: 48px;
+    min-width: 0;
+    margin: 0;
+    padding: 0 34px 0 12px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--espresso);
+    box-shadow: none;
+    font-family: var(--font-body);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1;
+  }
+  .shop-scope .shop-tools__bar .sort-select::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 14px;
+    width: 8px;
+    height: 8px;
+    border-right: 2px solid var(--espresso);
+    border-bottom: 2px solid var(--espresso);
+    transform: translateY(-70%) rotate(45deg);
+    pointer-events: none;
+  }
+
+  /* Result count: muted 14px on an opaque surface band, not on the artwork. */
+  .shop-scope .page-main .result-line {
+    margin: 0 -12px 12px;
+    padding: 10px 12px;
+    border-radius: 0;
+    background-color: var(--color-surface);
+    box-shadow: none;
+    color: color-mix(in srgb, var(--espresso) 78%, var(--color-bg));
+    font-size: 14px;
+    line-height: 1.3;
+  }
+
+  /* Active filter chips: one horizontal rail under the toolbar. */
+  .shop-scope .active-filters {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0 -12px 12px;
+    padding: 8px 12px;
+    overflow-x: auto;
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
+    color: var(--espresso);
+    font-size: 0;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .shop-scope .active-filters::-webkit-scrollbar { display: none; }
+  .shop-scope .active-filters .chip {
+    flex: 0 0 auto;
+    min-height: 48px;
+    padding: 0 12px;
+    gap: 8px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-pill);
+    background: var(--color-bg);
+    color: var(--espresso);
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .shop-scope .active-filters .chip svg { width: 16px; height: 16px; }
+  .shop-scope .active-filters > button:not(.chip) {
+    flex: 0 0 auto;
+    min-height: 48px;
+    padding: 0 8px;
+    border: 0;
+    background: transparent;
+    color: var(--color-primary);
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    white-space: nowrap;
+  }
+
+  /* ---------- Product card (FlipProductCard .fpc) ---------- */
+  .fpc {
+    --fpc-pad: 8px;
+    --fpc-radius: 16px;
+    --fpc-media-radius: 12px;
+    height: 100%;
+    padding: 8px;
+    border: 1px solid var(--color-border);
+    border-radius: 16px;
+    background: var(--color-surface);
+    box-shadow: none;
+    overflow: hidden;
+  }
+
+  /* No flip on phones: keep the closed, readable card at every state. */
+  .fpc.fpc--photo:hover,
+  .fpc.fpc--photo.is-revealed,
+  .fpc.fpc--photo:focus-within {
+    --fpc-on: 0;
+    --fpc-text: var(--color-text);
+    --fpc-dim: var(--color-muted);
+    --fpc-btn: var(--color-chrome);
+    --fpc-btn-text: var(--color-surface);
+  }
+  .fpc__expand,
+  .fpc__shade,
+  .fpc__shade::before { display: none; }
+  .fpc__body::before { display: none; }
+
+  /* Image: 4:5, cover, 12px radius (concentric with the 16px card). */
+  .fpc__media {
+    width: 100%;
+    aspect-ratio: 4 / 5;
+    border-radius: 12px;
+    background: var(--color-bg);
+    opacity: 1;
+  }
+  .fpc__img { object-fit: cover; }
+  .fpc.is-out-of-stock .fpc__img { opacity: 0.6; }
+
+  /* Out-of-stock tag, bottom-left on the image. */
+  .fpc__oos {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    max-width: calc(100% - 16px);
+    padding: 4px 8px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-pill);
+    background: var(--color-surface);
+    color: var(--espresso);
+    font-family: var(--font-body);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  /* Badge: top-left, coral + dark text, never covered by the icon column. */
+  .fpc__badge {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    z-index: 5;
+    max-width: calc(100% - 74px);
+    padding: 4px 8px;
+    overflow: hidden;
+    border-radius: var(--radius-pill);
+    background: var(--color-tag);
+    color: var(--espresso);
+    font-family: var(--font-body);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    pointer-events: none;
+  }
+
+  /* Icon actions: heart (top) and compare (below), 36px visual / 48px hit. */
+  .fpc__heart,
+  .fpc__compare {
+    position: absolute;
+    z-index: 4;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    padding: 6px;
+    border: 0;
+    border-radius: 14px;
+    background: none;
+    color: var(--espresso);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    transform: none;
+    transition: transform 0.15s ease, color 0.15s ease;
+  }
+  .fpc__heart { top: 10px; right: 10px; }
+  .fpc__compare { top: 54px; right: 10px; }
+  .fpc__heart::before,
+  .fpc__compare::before {
+    content: "";
+    position: absolute;
+    inset: 6px; /* 48px hit box -> 36px visual tile */
+    z-index: 0;
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  }
+  .fpc__heart svg,
+  .fpc__compare svg {
+    position: relative;
+    z-index: 1;
+    width: 20px;
+    height: 20px;
+  }
+  .fpc__heart:hover,
+  .fpc__compare:hover { background: none; transform: none; }
+  .fpc__heart:active,
+  .fpc__compare:active { transform: scale(0.96); }
+
+  /* Saved wishlist: filled heart (shape cue) + tag-tinted tile. */
+  .fpc__heart.is-wished { background: none; color: var(--color-primary); }
+  .fpc__heart.is-wished::before {
+    background: color-mix(in srgb, var(--color-tag) 45%, var(--color-surface));
+    border-color: var(--color-primary);
+  }
+
+  /* Selected compare: check mark, not colour alone. */
+  .fpc__compare.is-on { background: none; color: var(--color-primary); }
+  .fpc__compare.is-on::before {
+    background: var(--color-tag);
+    border-color: var(--color-primary);
+  }
+  .fpc__compare.is-on::after {
+    content: "\2713";
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 15px;
+    height: 15px;
+    border-radius: var(--radius-pill);
+    background: var(--color-primary);
+    color: var(--color-surface);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  /* Body: natural flow, flex column so the button pins to the bottom. */
+  .fpc__body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    padding: 8px 2px 2px;
+  }
+
+  /* Name: 15px / 600 / 1.3, 2-line clamp with a fixed 2-line box. */
+  .fpc__name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    min-height: 2.6em;
+    margin: 0 0 4px;
+    font-family: var(--font-body);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--color-text);
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  .fpc__name a { color: inherit; text-decoration: none; }
+
+  /* Description steals vertical space on a 2-column tile — hidden on phones. */
+  .fpc__desc { display: none; }
+
+  /* Rating: one compact row, 13px value, 12px muted review count. */
+  .fpc__rating {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 18px;
+    margin: 0 0 6px;
+    font-size: 13px;
+    line-height: 1.2;
+    color: var(--color-text);
+  }
+  .fpc__rating svg { width: 13px; height: 13px; color: var(--color-primary); }
+  .fpc__rating b { font-size: 13px; font-weight: 700; color: var(--color-text); }
+  .fpc__rating .fpc__reviews { font-size: 12px; color: var(--color-muted); }
+
+  /* Foot: price row, then a full-width button under it. */
+  .fpc__foot {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 8px;
+    min-width: 0;
+    margin-top: auto;
+    padding-top: 4px;
+  }
+  .fpc__price {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 6px;
+    min-width: 0;
+    margin: 0;
+    line-height: 1.2;
+    white-space: normal;
+    color: var(--color-text);
+  }
+  .fpc__price strong {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text);
+  }
+  .fpc__price s {
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-muted);
+  }
+
+  /* Add button: 46px high, 13px uppercase 0.06em, radius 8px, never clipped. */
+  .fpc__buy {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    height: 46px;
+    min-height: 46px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--color-chrome);
+    color: var(--color-surface);
+    box-shadow: none;
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: visible;
+    cursor: pointer;
+    transition: transform 0.15s ease, opacity 0.15s ease;
+  }
+  .fpc__buy:hover { transform: none; box-shadow: none; }
+  .fpc__buy:active:not(:disabled) { transform: scale(0.98); }
+  .fpc__buy svg { flex: none; width: 16px; height: 16px; }
+  .fpc__buy:disabled { opacity: 0.6; cursor: not-allowed; }
+  .fpc__buy-phone { display: inline; }
+  .fpc__buy-desktop { display: none; }
+
+  /* Press feedback + 3px focus-visible ring on every control. */
+  .fpc__name a:active { opacity: 0.8; }
+  .fpc__heart:focus-visible,
+  .fpc__compare:focus-visible,
+  .fpc__buy:focus-visible,
+  .fpc__name a:focus-visible,
+  .shop-scope .shop-tools__bar .filter-mobile.button.outline:focus-visible,
+  .shop-scope .shop-tools__bar .sort-select select:focus-visible,
+  .shop-scope .active-filters .chip:focus-visible,
+  .shop-scope .active-filters > button:not(.chip):focus-visible,
+  .shop-scope .shop-search input:focus-visible {
+    outline: 3px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  /* Narrow phones: tighten badge + button tracking so text still fits. */
+  @media (max-width: 379px) {
+    .fpc__badge { padding: 4px 7px; letter-spacing: 0.02em; }
+  }
+  @media (max-width: 359px) {
+    .fpc__buy {
+      font-size: 13px;
+      letter-spacing: 0.015em;
+      padding: 0 2px;
+    }
+    .fpc__body { padding-inline: 0; }
+  }
+  /* Below 340px a 2-column tile cannot hold the badge + icon column without
+     clipping, so the grid drops to one column. */
+  @media (max-width: 339px) {
+    .shop-scope .product-grid,
+    .shop-scope .product-grid--shop { grid-template-columns: minmax(0, 1fr); }
+  }
 }
 
 @media (min-width: 768px) {

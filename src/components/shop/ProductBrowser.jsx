@@ -260,28 +260,35 @@ export default function ProductBrowser({ list, initialSearch = "", showSearch = 
         ) : (
           <span className="result-count">{summary}</span>
         )}
-        <button
-          type="button"
-          className="filter-mobile button outline"
-          aria-label="Open filters"
-          aria-expanded={showMobile}
-          aria-controls="mobile-filters"
-          onClick={() => setShowMobile(!showMobile)}
-        >
-          <SlidersHorizontal aria-hidden="true" />
-          Filters
-        </button>
-        <label className="sort-select">
-          Sort by
-          <select value={sort} onChange={(e) => setSort(e.target.value)}>
-            <option value="featured">Featured</option>
-            <option value="popular">Popularity</option>
-            <option value="new">New arrivals</option>
-            <option value="low">Price: low to high</option>
-            <option value="high">Price: high to low</option>
-            <option value="rating">Top rated</option>
-          </select>
-        </label>
+        {/* .shop-tools__bar is `display: contents` on desktop (no visual change)
+            and the sticky Filters + Sort row on phones. */}
+        <div className="shop-tools__bar">
+          <button
+            type="button"
+            className="filter-mobile button outline"
+            aria-label={activeChips.length ? `Open filters, ${activeChips.length} active` : "Open filters"}
+            aria-expanded={showMobile}
+            aria-controls="mobile-filters"
+            onClick={() => setShowMobile(!showMobile)}
+          >
+            <SlidersHorizontal aria-hidden="true" />
+            Filters
+            {activeChips.length > 0 && (
+              <span className="filter-mobile__count" aria-hidden="true">{activeChips.length}</span>
+            )}
+          </button>
+          <label className="sort-select">
+            Sort by
+            <select value={sort} onChange={(e) => setSort(e.target.value)}>
+              <option value="featured">Featured</option>
+              <option value="popular">Popularity</option>
+              <option value="new">New arrivals</option>
+              <option value="low">Price: low to high</option>
+              <option value="high">Price: high to low</option>
+              <option value="rating">Top rated</option>
+            </select>
+          </label>
+        </div>
       </div>
 
       {(activeChips.length > 0 || search.trim()) && (
